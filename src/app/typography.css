@@ -1,0 +1,156 @@
+/* Shared type roles. Keep the chart/ticket hierarchy while bringing older
+   panel and mobile text onto the same scale as the reference menus. */
+:root {
+  --text-caption: 12px;
+  --text-data: 13px;
+  --text-ui: 14px;
+  --text-heading: 16px;
+  --text-dialog-heading: 20px;
+  --text-code: 13px;
+}
+
+/* Workspace and chart legend. */
+.topbar .toolbar-button, .topbar .toolbar-choice-trigger,
+.topbar .symbol-search strong, .topbar .trade-pill, .topbar .upgrade-pill,
+.layout-status > button:first-child { font-size: var(--text-ui); }
+.layout-status > .inline-save, .topbar .market-feed-button,
+.market-open-chip, .feed-cadence-chip, .sample-feed-chip { font-size: var(--text-caption); }
+.grid-single .quote-box strong { font-size: var(--text-ui); font-weight: 400; }
+.grid-single .quote-box span, .grid-single .chart-order-row .quote-currency { font-size: var(--text-caption); line-height: 14px; }
+.grid-single .quote-box { min-height: 38px; }
+.grid-single .ohlc-row, .grid-single .volume-legend,
+.indicator-chips button, .reference-script-legends, .vhatkar-legend { font-size: var(--text-caption); }
+.range-toolbar .range-buttons button, .range-toolbar .range-time,
+.range-toolbar .session-label, .range-toolbar .scale-button { font-size: var(--text-caption); line-height: 18px; }
+.workspace-body .bottom-tabs > button[role=tab] { font-size: var(--text-ui); }
+.statusbar, .statusbar a, .statusbar .version, .statusbar .connection-status { font-size: var(--text-caption); }
+.feed-switch, .feed-switch select, .feed-error, .drawing-hint, .drawing-editbar > span { font-size: var(--text-caption); line-height: 18px; }
+
+/* Watchlist data remains 14 px. Secondary details get a readable floor. */
+.watchlist-heading, .watchlist-columns, .watchlist-select,
+.watchlist-name, .watchlist-name > strong { font-size: var(--text-ui); }
+.watchlist-options-menu button { font-size: var(--text-ui); }
+.watchlist-options-menu small, .list-section, .list-section small,
+.symbol-details h3 small, .instrument-kind, .market-open,
+.volume-stats, .volume-stats strong, .key-stats, .range-label { font-size: var(--text-caption); line-height: 18px; }
+.symbol-details h3 { font-size: var(--text-data); line-height: 20px; }
+.key-stats h4 { font-size: var(--text-ui); }
+.symbol-details .details-change { font-size: var(--text-ui); }
+
+/* Market data: labels 12, table values 13, controls 14. */
+.intel-panel { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: auto; }
+.intel-toolbar { flex-wrap: wrap; gap: 8px; flex-shrink: 0; }
+.intel-toolbar > div:first-child { min-width: 0; flex-wrap: wrap; }
+.intel-toolbar strong, .derivative-history > strong,
+.funding-calendar strong, .liquidation-strip strong { font-size: var(--text-ui); }
+.intel-toolbar span, .book-heading, .book-spread, .derivative-metric span,
+.funding-calendar span, .liquidation-strip span, .history-line span { font-size: var(--text-caption); line-height: 18px; }
+.intel-toolbar [role=tablist] { flex-wrap: wrap; }
+.intel-toolbar [role=tab] { font-size: var(--text-ui); line-height: 20px; }
+.book-row { font-size: var(--text-data); height: 24px; line-height: 18px; }
+.book-heading { grid-template-columns: 1fr 1fr; gap: 4px; }
+.book-heading > strong { grid-column: 1 / -1; font-size: var(--text-ui); line-height: 20px; }
+.book-heading > span { text-align: left; }
+.book-heading > span:last-child { text-align: right; }
+.book-spread { position: relative; grid-column: 1 / -1; }
+.depth-grid { padding-bottom: 0; }
+.depth-grid > .intel-empty { grid-column: 1 / -1; }
+.intel-panel .trade-tape, .intel-panel .comparison-table { flex: 1; min-height: 0; height: auto; }
+.derivative-metric strong { font-size: var(--text-heading); }
+.right-sidebar .derivatives-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.right-sidebar .microstructure-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.right-sidebar .microstructure-summary .derivative-metric:last-child { grid-column: 1 / -1; }
+.derivative-metric { min-width: 0; }
+.derivative-metric strong { overflow-wrap: anywhere; }
+.history-line { height: 76px; }
+.history-line strong { font-size: var(--text-data); line-height: 18px; }
+.intel-panel table, .live-screener table, .paper-panel table { font-size: var(--text-data); }
+.intel-panel th, .live-screener th, .paper-panel th { font-size: var(--text-caption); line-height: 18px; }
+.intel-panel td, .live-screener td, .paper-panel td { line-height: 20px; }
+.intel-empty, .empty-state { font-size: var(--text-data); line-height: 20px; }
+.empty-state > strong { font-size: var(--text-ui); }
+.live-screener .panel-toolbar { flex-wrap: wrap; row-gap: 8px; }
+.live-screener .panel-toolbar label { font-size: var(--text-caption); line-height: 18px; }
+.live-screener .panel-toolbar input, .live-screener .panel-toolbar select,
+.live-screener .compact-search input { font-size: var(--text-data); min-height: 30px; }
+.live-screener .panel-toolbar button { font-size: var(--text-data); }
+
+/* Portfolio, alerts, and notes. */
+.paper-summary small, .paper-summary .text-button, .order-ticket > small,
+.order-history small, .alert-row small, .event-row small,
+.notes-panel > div span, .exchange-account-data dt { font-size: var(--text-caption); line-height: 18px; }
+.paper-panel .text-button, .paper-panel .order-ticket label,
+.paper-panel .order-ticket input, .paper-panel .buy-button, .paper-panel .sell-button,
+.positions h4, .alerts-panel h4, .alert-row strong, .exchange-account-data h4 { font-size: var(--text-ui); }
+.order-history > div, .alerts-status, .worker-warning,
+.alert-row span:not(.status-dot), .event-row { font-size: var(--text-data); line-height: 20px; }
+.alerts-panel .alert-row { align-items: flex-start; }
+.alerts-panel .alert-row > div { min-width: 0; }
+.notes-panel textarea { font-size: var(--text-ui); line-height: 1.5; }
+.exchange-account-data dd { font-size: var(--text-heading); }
+.order-preview, .order-preview strong, .order-preview small { font-size: var(--text-caption); line-height: 18px; }
+
+/* Dialogs and flyouts. */
+.modal .modal-header h2 { font-size: var(--text-dialog-heading); line-height: 28px; }
+.modal .form-body, .modal .form-body > label, .modal .checkbox-row > span,
+.modal .form-body input:not([type=checkbox]), .modal .form-body select,
+.modal .form-body textarea, .modal .primary-button, .modal .secondary-button { font-size: var(--text-ui); }
+.modal .form-body p, .modal .info-box { font-size: var(--text-data); line-height: 1.5; }
+.modal .form-error { font-size: var(--text-ui); line-height: 20px; }
+.modal .form-body h3, .modal .exchange-connections summary { font-size: var(--text-ui); }
+.modal .settings-content h3, .modal .indicator-body aside small,
+.modal .indicator-list-heading, .modal .modal-footnote, .modal .alert-symbol small,
+.modal .checkbox-row small, .modal .exchange-connections summary span,
+.modal .connection-row small, .modal .shortcut-list kbd,
+.toolbar-menu-group, .catalog-section-label, .drawing-flyout > strong,
+.timeframe-unavailable, .chart-derived-note { font-size: var(--text-caption); line-height: 18px; }
+.modal .connection-row span, .modal .exchange-connect-form label,
+.modal .exchange-connect-form input, .modal .exchange-connect-form select,
+.modal .shortcut-list, .modal .attribution { font-size: var(--text-data); }
+.modal .history-actions > label, .modal .history-controls dl { font-size: var(--text-data); }
+.modal .symbol-summary > strong { font-size: var(--text-heading); }
+.modal .symbol-description, .modal .symbol-exchange-name { font-size: var(--text-data); }
+.modal.symbol-search-reference .symbol-kind-tag { font-size: 11px; line-height: 14px; }
+.modal .exchange-search-status, .modal .exchange-search-status button { font-size: var(--text-caption); }
+.drawing-flyout button, .toolbar-choice-menu button { font-size: var(--text-ui); }
+.toolbar-choice-menu.timeframe-menu .toolbar-menu-group { font-size: var(--text-caption); line-height: 18px; }
+.arrangement-options > button, .layout-save-fields > label, .workspace-menu > button { font-size: var(--text-ui); }
+.saved-layout-heading > span, .saved-layout-list small { font-size: var(--text-caption); }
+.saved-layout-list strong { font-size: var(--text-ui); }
+
+.replay-timeline time { font-size: var(--text-caption); }
+
+/* Account screens use the same control scale rather than tiny helper text. */
+.account-page .account-header-note, .account-page .account-feature small,
+.account-page .account-security, .account-page .account-local-note,
+.account-page .account-footer, .account-page .account-eyebrow { font-size: var(--text-caption); line-height: 18px; }
+.account-page .account-feature strong, .account-page .account-tabs button,
+.account-page .account-form-card label, .account-page .account-form-card input,
+.account-page .account-submit { font-size: var(--text-ui); }
+.account-page .account-form-card > p { font-size: var(--text-data); line-height: 20px; }
+.account-page .account-intro > p { font-size: var(--text-ui); line-height: 1.6; }
+.account-page .account-demo-card > div, .account-page .account-demo-card > small { font-size: var(--text-caption); }
+
+.compact-pane .ohlc-row, .compact-pane .pane-crosshair-readout { font-size: var(--text-caption); line-height: 16px; }
+.compact-pane .pane-selectors select { font-size: var(--text-caption); }
+.compact-pane .chart-title-row h1, .compact-pane .chart-title-row h2 { font-size: var(--text-ui); line-height: 20px; }
+@media (max-width: 650px) {
+  .grid-single .chart-title-row h1, .grid-single .chart-title-row h1 span { font-size: var(--text-data); line-height: 18px; }
+  .grid-single .chart-title-row { width: 100%; height: auto; min-height: 36px; flex-wrap: nowrap; align-items: flex-start; }
+  .grid-single .chart-title-row h1 { flex: 1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; max-height: 36px; white-space: normal; }
+  .grid-single .chart-title-row .instrument-flag { display: none; }
+  .grid-single .ohlc-row { font-size: var(--text-caption); gap: 4px; height: auto; min-height: 20px; flex-wrap: wrap; white-space: normal; }
+  .grid-single .ohlc-row > span { white-space: nowrap; }
+  .grid-single .quote-box strong { font-size: var(--text-data); }
+  .grid-single .quote-box span, .grid-single .quote-currency, .grid-single .volume-legend { font-size: var(--text-caption); }
+  .grid-single .quote-box { height: 36px; min-height: 36px; }
+  .replay-dock .replay-select-button, .replay-dock .replay-choice .toolbar-choice-trigger { font-size: var(--text-data); }
+  .replay-timeline time, .replay-selection-hint { font-size: var(--text-caption); }
+  .modal .modal-header h2 { font-size: 18px; line-height: 24px; }
+  .modal input:not([type=checkbox]):not([type=range]), .modal select, .modal textarea,
+  .modal .form-body input:not([type=checkbox]), .modal .form-body select, .modal .form-body textarea,
+  .live-screener .panel-toolbar input, .live-screener .panel-toolbar select,
+  .paper-panel .order-ticket input, .notes-panel textarea,
+  .account-page .account-form-card input { font-size: 16px; }
+  .modal.symbol-search-reference .symbol-result > .symbol-exchange-name { font-size: var(--text-caption); }
+}

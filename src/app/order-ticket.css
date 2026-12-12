@@ -1,0 +1,95 @@
+/* Reference order-ticket proportions. Scope every rule to this surface so
+   compact watchlist and bottom-panel forms cannot override it. */
+.right-sidebar.trade-sidebar { overflow: hidden; container-type: inline-size; }
+.trade-sidebar .sidebar-bottom, .trade-sidebar .mobile-sidebar-header { display: none; }
+.trade-sidebar .exchange-trading { flex: 1; min-height: 0; height: 100%; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; background: #fff; }
+.trade-sidebar .exchange-trading-grid { display: flex; flex-direction: column; min-height: 100%; background: #fff; }
+.trade-sidebar .exchange-order-ticket { box-sizing: border-box; width: 100%; max-width: none; min-height: 100%; margin: 0; padding: 14px 18px 20px; border: 0; display: flex; flex-direction: column; gap: 0; color: #111; font-size: 14px; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.trade-sidebar .ticket-title { position: relative; display: flex; align-items: center; min-height: 28px; gap: 9px; margin: 0 0 10px; }
+.trade-sidebar .ticket-title > .coin-icon { flex: 0 0 26px; width: 26px; height: 26px; font-size: 13px; }
+.trade-sidebar .ticket-title > .coin-icon svg { width: 18px; height: 18px; }
+.trade-sidebar .ticket-title strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 600; letter-spacing: -.15px; }
+.trade-sidebar .ticket-header-actions { display: flex; gap: 5px; align-items: center; margin-left: auto; }
+.trade-sidebar .ticket-header-actions button { position: relative; display: grid; place-items: center; width: 26px; height: 28px; margin: 0; padding: 0; border: 0; background: transparent; color: #111; border-radius: 4px; }
+.trade-sidebar .ticket-grid-plus { position: absolute; right: 0; bottom: 0; background: white; }
+.trade-sidebar .ticket-header-actions button:hover { background: #f1f1f1; }
+.trade-sidebar .ticket-header-actions button::before { content: ''; position: absolute; inset: -6px 0; }
+.trade-sidebar .ticket-options { position: absolute; top: 34px; right: 0; z-index: 10; padding: 5px; border: 1px solid #e7e7e7; border-radius: 7px; background: #fff; box-shadow: 0 4px 14px #0002; }
+.trade-sidebar .ticket-options button { display: block; padding: 8px 12px; background: #fff; border: 0; text-align: left; font-size: 12px; }
+.trade-sidebar .ticket-options button:hover { background: #f3f3f3; }
+.trade-sidebar .ticket-switch { display: grid; grid-template-columns: 1fr 1fr; height: 36px; padding: 3px; border-radius: 8px; background: #f1f1f1; margin-bottom: 14px; }
+.trade-sidebar .ticket-switch button { border: 0; border-radius: 6px; padding: 0; background: transparent; color: #555; font-size: 15px; font-weight: 500; }
+.trade-sidebar .ticket-switch button[aria-selected=true] { color: #111; background: #fff; box-shadow: none; }
+.trade-sidebar .ticket-quote-rail { position: relative; display: grid; grid-template-columns: 1fr 1fr; height: 52px; border-radius: 9px; overflow: hidden; margin-bottom: 12px; }
+.trade-sidebar .ticket-quote-rail button { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; text-align: left; gap: 3px; padding: 7px 11px; border: 0; background: #ededed; color: #111; border-radius: 0; }
+.trade-sidebar .ticket-quote-rail button:last-child { align-items: flex-end; text-align: right; border-left: 1px solid white; }
+.trade-sidebar .ticket-quote-rail button.active.buy { background: #bcd9fb; color: #2054ed; }
+.trade-sidebar .ticket-quote-rail button.active.sell { background: #ffd8dc; color: #df2f40; }
+.trade-sidebar .ticket-quote-rail button span { font-size: 14px; font-weight: 600; line-height: 16px; }
+.trade-sidebar .ticket-quote-rail button strong { font-size: 18px; font-weight: 400; line-height: 1.15; letter-spacing: -.3px; }
+.trade-sidebar .ticket-quote-rail > span { position: absolute; bottom: 9px; left: 50%; transform: translateX(-50%); padding: 1px 9px; border-radius: 4px; font-size: 12px; line-height: 16px; background: #fff; pointer-events: none; }
+.trade-sidebar .ticket-order-tabs { display: grid; grid-template-columns: repeat(3, 1fr); position: relative; border: 0; border-radius: 3px; background: linear-gradient(#f1f1f1,#f1f1f1) bottom / 100% 4px no-repeat; margin-bottom: 14px; }
+.trade-sidebar .ticket-order-tabs button { position: relative; border: 0; padding: 4px 0 12px; background: transparent; font-size: 15px; line-height: 18px; font-weight: 400; color: #111; }
+.trade-sidebar .ticket-order-tabs button[aria-selected=true]::after { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; border-radius: 3px; background: #222; content: ''; }
+.trade-sidebar .ticket-connection, .trade-sidebar .ticket-price { display: flex; flex-direction: column; margin-bottom: 14px; font-size: 13px !important; }
+.trade-sidebar .ticket-connection select, .trade-sidebar .ticket-price input { width: 100%; height: 36px !important; border: 1px solid #d9d9d9 !important; border-radius: 8px !important; font-size: 15px !important; padding: 5px 8px; }
+.trade-sidebar .ticket-size { position: static; margin-bottom: 9px; }
+.trade-sidebar .ticket-size-label { display: flex; flex-direction: row; justify-content: flex-start; align-items: center; gap: 5px; margin-bottom: 4px; font-size: 14px; line-height: 20px; color: #777; }
+.trade-sidebar .ticket-size-label select { appearance: none; field-sizing: content; width: auto; height: 20px; border: 0; padding: 0; border-radius: 0; background: transparent; color: #777; font-size: 14px; cursor: pointer; }
+.trade-sidebar .ticket-input-row { display: grid; grid-template-columns: minmax(0,1fr) 24px minmax(0,1fr); align-items: center; gap: 4px; height: 34px; border: 1px solid #ddd; border-radius: 9px; padding: 0 7px; background: #fff; color: #777; }
+.trade-sidebar .ticket-input-row:focus-within { border-color: #2962ff; box-shadow: 0 0 0 1px #2962ff; }
+.trade-sidebar .ticket-input-row input { width: 100%; min-width: 0; height: 30px !important; border: 0 !important; border-radius: 0 !important; outline: 0; padding: 0 !important; background: transparent; color: #111; font-size: 15px !important; box-shadow: none; appearance: textfield; }
+.trade-sidebar input::-webkit-inner-spin-button, .trade-sidebar input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.trade-sidebar .ticket-unit-swap { display: grid; place-items: center; background: transparent; border: 0; padding: 0; color: #777; }
+.trade-sidebar .ticket-amount-value { display: flex; align-items: center; justify-content: flex-end; gap: 4px; min-width: 0; padding: 0; background: transparent; border: 0; font-size: 13px; color: #777; white-space: nowrap; overflow: hidden; }
+.trade-sidebar .ticket-amount-value svg { flex-shrink: 0; }
+.trade-sidebar .ticket-size-slider { display: flex; align-items: center; gap: 13px; margin: 0 0 12px; height: 22px; }
+.trade-sidebar .ticket-slider-track { position: relative; flex: 1; min-width: 0; height: 22px; }
+.trade-sidebar .ticket-slider-stops { position: absolute; top: 8px; left: 6px; right: 6px; height: 6px; background: #ebebeb; display: flex; justify-content: space-between; align-items: center; }
+.trade-sidebar .ticket-slider-stops i { width: 10px; height: 10px; border: 1px solid white; border-radius: 50%; background: #ebebeb; }
+.trade-sidebar .ticket-size-slider input { position: absolute; inset: 0; appearance: none; -webkit-appearance: none; width: 100%; height: 22px !important; margin: 0; border: 0 !important; padding: 0 !important; background: transparent; opacity: 1; }
+.trade-sidebar .ticket-size-slider input::-webkit-slider-runnable-track { height: 6px; background: transparent; }
+.trade-sidebar .ticket-size-slider input::-webkit-slider-thumb { -webkit-appearance: none; width: 13px; height: 13px; margin-top: -4px; border: 2px solid #111; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px #0002; }
+.trade-sidebar .ticket-size-slider input::-moz-range-track { height: 6px; background: transparent; }
+.trade-sidebar .ticket-size-slider input::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid #111; border-radius: 50%; background: white; }
+.trade-sidebar .ticket-size-slider output { min-width: 49px; border-radius: 9px; padding: 2px 5px; font-size: 14px; line-height: 18px; background: #f1f1f1; color: #111; }
+.trade-sidebar .ticket-margin-summary { display: flex; flex-direction: column; gap: 5px; padding: 12px; border-radius: 9px; background: #f8f8f8; margin-bottom: 22px; }
+.trade-sidebar .ticket-margin-summary > span { display: flex; align-items: baseline; justify-content: space-between; gap: 5px; height: 16px; font-size: 13px; line-height: 16px; color: #777; }
+.trade-sidebar .ticket-margin-summary strong { color: #111; font-weight: 400; white-space: nowrap; font-size: 14px; line-height: 16px; }
+.trade-sidebar .ticket-margin-summary small { font-size: 10px; color: #111; }
+.trade-sidebar .ticket-exits { display: block; padding: 0; border: 0; }
+.trade-sidebar .ticket-exits-heading { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 0; margin-bottom: 16px; background: transparent; border: 0; color: #111; font-size: 15px; font-weight: 600; }
+.trade-sidebar .ticket-exits-heading svg { color: #777; }
+.trade-sidebar .ticket-exit-fields { display: flex; flex-direction: column; gap: 16px; }
+.trade-sidebar .ticket-exit-label { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.trade-sidebar .ticket-exit-label label { display: flex; flex-direction: row; align-items: center; gap: 5px; font-size: 14px !important; color: #777 !important; }
+.trade-sidebar .ticket-toggle { position: relative; width: 40px; height: 22px; padding: 3px; border: 0; border-radius: 999px; background: #a2a2a2; }
+.trade-sidebar .ticket-toggle::before { content: ''; position: absolute; inset: -8px 0; }
+.trade-sidebar .ticket-toggle > span { display: block; width: 16px; height: 16px; border-radius: 50%; background: #fff; }
+.trade-sidebar .ticket-toggle[aria-checked=true] { background: #2962ff; }
+.trade-sidebar .ticket-toggle[aria-checked=true] > span { margin-left: 18px; }
+.trade-sidebar .ticket-exit-input { height: 34px; background: #fafafa; border-color: #e8e8e8; }
+.trade-sidebar .ticket-exit-input.is-disabled { color: #b5b5b5; }
+.trade-sidebar .ticket-exit-input input:disabled { color: #b5b5b5; cursor: not-allowed; opacity: 1; }
+.trade-sidebar .ticket-exit-input input::placeholder { color: #b5b5b5; opacity: 1; }
+.trade-sidebar .ticket-exit-distance { display: flex; justify-content: flex-end; align-items: center; gap: 4px; font-size: 13px; white-space: nowrap; }
+.trade-sidebar .ticket-exit-distance select { appearance: none; height: 24px; border: 0; padding: 0; background: transparent; color: inherit; font-size: 13px; cursor: pointer; }
+.trade-sidebar .ticket-exit-distance select:disabled { opacity: 1; cursor: not-allowed; }
+.trade-sidebar .ticket-input-row button:disabled { color: inherit; opacity: 1; cursor: not-allowed; }
+.trade-sidebar .ticket-exit-fields > small { font-size: 11px; color: #777; line-height: 1.4; }
+.trade-sidebar .ticket-action-footer { position: sticky; bottom: -20px; z-index: 2; margin: 18px 0 0; padding: 16px 0 14px; background: #fff; }
+.trade-sidebar .ticket-submit { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 100%; min-height: 60px; margin: 0; padding: 8px; border: 0; border-radius: 13px; background: #2962ff; color: white; }
+.trade-sidebar .ticket-submit.sell-button { background: #f23645; }
+.trade-sidebar .ticket-submit strong { font-size: 17px; font-weight: 600; line-height: 21px; }
+.trade-sidebar .ticket-submit > span { font-size: 14px; font-weight: 400; line-height: 19px; overflow-wrap: anywhere; }
+.trade-sidebar .ticket-submit:hover { filter: brightness(.95); }
+.trade-sidebar .ticket-submit:disabled { opacity: .65; cursor: wait; }
+.trade-sidebar .order-preview, .trade-sidebar .form-error { margin-top: 10px; }
+.trade-sidebar .exchange-account-data { display: none; }
+.trade-sidebar .show-account .exchange-account-data { display: block; }
+.trade-sidebar button:focus-visible, .trade-sidebar input[type=range]:focus-visible { outline: 2px solid #2962ff; outline-offset: 3px; }
+.trade-sidebar .ticket-connection-note, .trade-sidebar .exchange-trading > .paper-summary { display: none; }
+@media (max-width: 899px) {
+  .right-sidebar.trade-sidebar.mobile-open { width: min(324px, calc(100vw - 46px)); }
+  .trade-sidebar .ticket-input-row input { font-size: 16px !important; }
+}

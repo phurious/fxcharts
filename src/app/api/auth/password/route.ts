@@ -1,0 +1,4 @@
+import { requireCloudSession } from '@/server/supabase-auth';
+import { supabaseAuthEnabled } from '@/server/supabase';
+import { HttpError,errorResponse,limitedJson,requireJson } from '@/server/http';
+export async function PUT(request:Request){try{if(!supabaseAuthEnabled())throw new HttpError('Supabase Auth is not enabled.',400);const session=await requireCloudSession(request,true);requireJson(request);const value=await limitedJson(request) as {password?:unknown};if(typeof value.password!=='string'||value.password.length<12||value.password.length>128)throw new HttpError('Password must be 12–128 characters.',400);const {error}=await session.client.auth.updateUser({password:value.password});if(error)throw new HttpError('Could not update password. Request a new reset link.',400);return Response.json({ok:true},{headers:{'Cache-Control':'no-store'}});}catch(error){return errorResponse(error);}}

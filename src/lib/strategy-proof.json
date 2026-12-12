@@ -1,0 +1,142 @@
+{
+  "generatedAt": "2026-12-11T05:27:55.506Z",
+  "symbol": "binance:BTC/USDT",
+  "interval": "15",
+  "source": "Binance source candles through the local production app",
+  "historyStorage": "disabled",
+  "candleCount": 499,
+  "from": 1796517000,
+  "to": 1796965200,
+  "settings": {
+    "initialCapital": 100000,
+    "commissionPercent": 0.1,
+    "slippageTicks": 1,
+    "tickSize": 0.01,
+    "pointValue": 1,
+    "quantityType": "percent_of_equity",
+    "quantity": 10,
+    "pyramiding": 1
+  },
+  "examples": [
+    {
+      "slug": "ema-crossover",
+      "sourceHash": "df80178f15609ddd7a5817c69ac0e2393947f9659ee06501e53f5193bbfab3b7",
+      "bars": 499,
+      "closedTrades": 9,
+      "openTrades": 0,
+      "netProfit": -65.10949902259941,
+      "totalCommission": 179.90246125139691,
+      "maxDrawdown": 303.36177635006607,
+      "losingTrade": {
+        "id": "trade_1-0",
+        "entryId": "Long",
+        "exitId": "Close entry(s) order Long",
+        "side": "long",
+        "quantity": 0.2144769428,
+        "entryTime": 1796602500,
+        "exitTime": 1796606100,
+        "entryPrice": 46578.48,
+        "exitPrice": 46146.21,
+        "profit": -112.5992560974346,
+        "commission": 19.887308033277733,
+        "status": "closed"
+      }
+    },
+    {
+      "slug": "rsi-mean-reversion",
+      "sourceHash": "5a3a1b2dde0b97b9e5e43a30cd22212290685708855e3fb13e21e24b3fc558e5",
+      "bars": 499,
+      "closedTrades": 4,
+      "openTrades": 0,
+      "netProfit": 89.2631084616343,
+      "totalCommission": 80.1749033859817,
+      "maxDrawdown": 316.7375828085351,
+      "losingTrade": {
+        "id": "trade_3-2",
+        "entryId": "Long",
+        "exitId": "Close entry(s) order Long",
+        "side": "long",
+        "quantity": 0.2043512627,
+        "entryTime": 1796868900,
+        "exitTime": 1796906700,
+        "entryPrice": 49006.36,
+        "exitPrice": 48346.31,
+        "profit": -154.776191986852,
+        "commission": 19.89414104171641,
+        "status": "closed"
+      }
+    },
+    {
+      "slug": "bollinger-re-entry",
+      "sourceHash": "d23466378d0d2332cf647c05f25355c63b0411f8d642cafd99307a7cc8717181",
+      "bars": 499,
+      "closedTrades": 8,
+      "openTrades": 1,
+      "netProfit": -40.46710786120141,
+      "totalCommission": 170.12342669458485,
+      "maxDrawdown": 400.0595607856376,
+      "losingTrade": {
+        "id": "trade_7-6",
+        "entryId": "Long",
+        "exitId": "Close entry(s) order Long",
+        "side": "long",
+        "quantity": 0.2046065283,
+        "entryTime": 1796869800,
+        "exitTime": 1796901300,
+        "entryPrice": 48943.310000000005,
+        "exitPrice": 48179.17,
+        "profit": -176.2199259878496,
+        "commission": 19.871893452686187,
+        "status": "closed"
+      }
+    },
+    {
+      "slug": "donchian-breakout",
+      "sourceHash": "3281bb39cf9515f2a6b3c5bb2fa64c04c68b8d69c19728ed82fc8138297933e8",
+      "bars": 499,
+      "closedTrades": 6,
+      "openTrades": 0,
+      "netProfit": -26.838172646782084,
+      "totalCommission": 120.04649482105607,
+      "maxDrawdown": 545.4036824033537,
+      "losingTrade": {
+        "id": "trade_3-2",
+        "entryId": "Long",
+        "exitId": "Close entry(s) order Long",
+        "side": "long",
+        "quantity": 0.2081448855,
+        "entryTime": 1796668200,
+        "exitTime": 1796689800,
+        "entryPrice": 48132.090000000004,
+        "exitPrice": 47174.11,
+        "profit": -219.23613549773074,
+        "commission": 19.8374980864401,
+        "status": "closed"
+      }
+    },
+    {
+      "slug": "ema-atr-exits",
+      "sourceHash": "0486987a4cb38f3d4e8f75c19a380bf0237ad6d004be3d4770d61fa1c2b10b29",
+      "bars": 499,
+      "closedTrades": 6,
+      "openTrades": 0,
+      "netProfit": -101.02201797241352,
+      "totalCommission": 119.85089649868796,
+      "maxDrawdown": 357.4014915482112,
+      "losingTrade": {
+        "id": "trade_1-0",
+        "entryId": "Long",
+        "exitId": "Close entry(s) order Long",
+        "side": "long",
+        "quantity": 0.2151384991,
+        "entryTime": 1796599800,
+        "exitTime": 1796607000,
+        "entryPrice": 46435.26,
+        "exitPrice": 46137.88,
+        "profit": -83.89393325893317,
+        "commission": 19.916046396574174,
+        "status": "closed"
+      }
+    }
+  ]
+}

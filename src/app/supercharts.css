@@ -1,0 +1,23 @@
+/* Calibrated against the public Light Supercharts desktop reference.
+   Preserve the larger/collapsible mobile controls rather than shrink them. */
+:root{--font:-apple-system,system-ui,"Trebuchet MS",Roboto,Ubuntu,sans-serif}
+body{font-size:14px}.topbar .toolbar-button{font-weight:400}.symbol-search strong{font-weight:500}
+.feedback-pill{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;text-decoration:none}
+.feedback-pill:focus-visible{outline:2px solid #2962ff;outline-offset:2px}
+.chart-title-row h1,.chart-title-row h2{font-family:var(--font);font-size:16px;font-weight:400}
+@media (min-width: 900px) {
+  .topbar { height: 40px; min-height: 40px; }
+  .brand-button { height: 39px; }
+  .chart-title-row h1 { font-size: 16px; font-family: var(--font); font-weight:400; }
+  .chart-title-row h1 span { font-size: 12px; }
+  .ohlc-row { font-size: 11px; }
+  .watchlist-select { font-size: 12px; }
+  .watchlist-name { font-size: 11px; }
+  .watchlist-columns { font-size: 11px; }
+  .key-stats { font-size: 11px; }
+}
+@media (min-width: 1250px) {
+  .topbar .toolbar-button { font-size: 14px; }
+  .interval-buttons button { font-size: 13px; }
+  .chart-style select { font-size: 13px; }
+}

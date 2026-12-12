@@ -1,0 +1,40 @@
+.replay-dock { flex-shrink: 0; background: #fff; border-top: 1px solid #e6e6e6; border-bottom: 1px solid #e6e6e6; color: #131722; font-size: 14px; }
+.replay-dock-main { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; min-height: 48px; padding: 4px 18px; }
+.replay-action-group { grid-column: 2; display: flex; align-items: center; gap: 4px; min-width: 0; }
+.replay-select-control { display: flex; align-items: center; gap: 0; }
+.replay-select-button { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 4px; border-radius: 4px; white-space: nowrap; font-size: 14px; font-weight: 400; }
+.replay-select-button.active { color: #2962ff; background: #edf2ff; }
+.replay-select-button > svg { flex-shrink: 0; }
+.replay-selection-options .toolbar-choice-trigger { min-width: 24px; height: 36px; padding: 0 4px; }
+.replay-selection-options .toolbar-choice-trigger svg { width: 13px; height: 13px; }
+.replay-dock .icon-button, .replay-end-button { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 4px; flex-shrink: 0; padding: 0; }
+.replay-dock .icon-button svg { width: 22px; height: 22px; stroke-width: 1.35; }
+.replay-dock .icon-button:disabled, .replay-dock button:disabled, .replay-dock select:disabled { opacity: .45; cursor: not-allowed; }
+.replay-divider { height: 24px; width: 1px; background: #e6e6e6; flex-shrink: 0; margin: 0 7px; }
+.replay-choice { position: relative; display: inline-flex; align-items: center; }
+.replay-choice .toolbar-choice-trigger { min-height: 36px; min-width: 34px; padding: 0 6px; font-size: 14px; font-weight: 400; }
+.replay-dock .replay-exit { grid-column: 3; justify-self: end; }
+.replay-dock .replay-exit svg { width: 24px; height: 24px; stroke-width: 1.3; }
+.replay-timeline { display: flex; align-items: center; gap: 12px; padding: 0 18px 8px; }
+.replay-timeline.is-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+.replay-timeline input { flex: 1; min-width: 40px; height: 15px; accent-color: #2962ff; cursor: pointer; }
+.replay-timeline time { font-size: 11px; color: #787b86; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.replay-dock button:focus-visible, .replay-dock select:focus-visible, .replay-dock input:focus-visible { outline: 2px solid #2962ff; outline-offset: 2px; }
+.chart-canvas.replay-selecting .chart-engine { cursor: crosshair; touch-action: none; }
+.replay-selection-overlay { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
+.replay-selection-hint { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); z-index: 5; border: 1px solid #d4defb; border-radius: 5px; background: #fff; color: #2962ff; padding: 7px 10px; font-size: 12px; pointer-events: none; white-space: nowrap; }
+@media (hover: hover) and (pointer: fine) { .replay-select-button:hover, .replay-dock .icon-button:hover:not(:disabled), .replay-end-button:hover:not(:disabled), .replay-choice .toolbar-choice-trigger:hover { background: #f2f2f2; } }
+@media (max-width: 700px) {
+  .replay-dock-main { display: flex; gap: 2px; padding: 3px 4px; min-height: 44px; }
+  .replay-action-group { flex: 1; justify-content: center; gap: 0; }
+  .replay-dock .icon-button, .replay-end-button { width: 28px; height: 34px; }
+  .replay-dock .icon-button svg, .replay-end-button svg { width: 20px; height: 20px; }
+  .replay-select-button { padding: 0 2px; gap: 4px; font-size: 11px; min-height: 34px; }
+  .replay-select-button > svg { width: 18px; height: 18px; }
+  .replay-selection-options .toolbar-choice-trigger { min-width: 18px; padding: 0 2px; }
+  .replay-divider { margin: 0 3px; height: 22px; }
+  .replay-choice .toolbar-choice-trigger { padding: 0 4px; min-width: 28px; font-size: 12px; }
+  .replay-timeline { gap: 8px; padding: 0 7px 6px; }
+  .replay-timeline time { font-size: 9px; }
+  .replay-selection-hint { font-size: 10px; padding: 6px; max-width: 95%; }
+}

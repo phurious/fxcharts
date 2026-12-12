@@ -1,0 +1,8 @@
+/* Tool panels appear on demand; the chart has no persistent bottom tab strip. */
+.workspace-panel-header { display: flex; align-items: center; justify-content: space-between; height: 40px; padding: 0 14px; background: #f8f8f8; border-bottom: 1px solid #ebebeb; }
+.workspace-panel-header > strong { font-size: 14px; font-weight: 500; }
+.workspace-panel-header > .icon-button { width: 30px; height: 30px; }
+.workspace-menu-tools { display: flex; flex-direction: column; gap: 3px; border-block: 1px solid #ebebeb; padding: 8px 0; }
+.workspace-menu-tools > button { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 5px; font-size: 14px; text-align: left; }
+.workspace-menu-tools > button:focus-visible { outline: 2px solid #2962ff; outline-offset: -2px; }
+@media (hover: hover) { .workspace-menu-tools > button:hover { background: #f2f2f2; } }

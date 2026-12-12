@@ -1,0 +1,61 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": [
+      "dom",
+      "dom.iterable",
+      "esnext"
+    ],
+    "allowJs": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "jsx": "react-jsx",
+    "incremental": true,
+    "plugins": [
+      {
+        "name": "next"
+      }
+    ],
+    "paths": {
+      "@/*": [
+        "./src/*"
+      ]
+    }
+  },
+  "include": [
+    "next-env.d.ts",
+    "**/*.ts",
+    "**/*.tsx",
+    ".next/types/**/*.ts",
+    ".next/dev/types/**/*.ts",
+    ".next-e2e/types/**/*.ts",
+    ".next-e2e/dev/types/**/*.ts",
+    ".next-feature-analytics-e2e/types/**/*.ts",
+    ".next-feature-analytics-e2e/dev/types/**/*.ts",
+    ".next-analytics-e2e/types/**/*.ts",
+    ".next-analytics-e2e/dev/types/**/*.ts",
+    ".next-local/types/**/*.ts",
+    ".next-local/dev/types/**/*.ts",
+    ".next-reported-bugs/types/**/*.ts",
+    ".next-reported-bugs/dev/types/**/*.ts",
+    ".next-seo-updates-e2e/types/**/*.ts",
+    ".next-seo-updates-e2e/dev/types/**/*.ts",
+    ".next-seo-release/types/**/*.ts",
+    ".next-seo-release/dev/types/**/*.ts",
+    ".next-seo-final/types/**/*.ts",
+    ".next-seo-final/dev/types/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "release",
+    "build",
+    "tests",
+    "scripts"
+  ]
+}

@@ -1,0 +1,61 @@
+import type { Candle, CustomScriptDocument, CustomScriptInputValue, CustomScriptInstance, CustomScriptResult } from './types';
+import { publicationId, type PublishedReference } from './publications';
+
+// Custom strategy execution is intentionally limited to the built-in manifests
+// below. Arbitrary source text is never evaluated in Community edition.
+export const MAX_CUSTOM_SCRIPT_SOURCE = 20_000;
+export const MAX_CUSTOM_SCRIPT_BARS = 5_000;
+
+export function validateCustomScriptSource(source: string) {
+  if (typeof source !== 'string' || !source.trim() || source.length > MAX_CUSTOM_SCRIPT_SOURCE) throw new Error('Script must contain 1–20,000 characters.');
+}
+export function customScriptScriptKind(source: string): 'strategy' | 'indicator' | null {
+  if (/kind\s*:\s*["']firstchartview\.builtin-strategy["']/.test(source)) return 'strategy';
+  return null;
+}
+export function assertSupportedCustomScript(source: string) {
+  validateCustomScriptSource(source);
+  throw new Error('Custom source execution is not included in FirstChartView Community.');
+}
+export function assertSupportedStrategy(source: string) {
+  validateCustomScriptSource(source);
+  if (!/kind\s*:\s*["']firstchartview\.builtin-strategy["']/.test(source)) throw new Error('Use a FirstChartView built-in strategy document. The independent JavaScript strategy API is still in preparation.');
+}
+function validId(id: unknown) { return typeof id === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(id); }
+function validName(name: unknown) { return typeof name === 'string' && !!name.trim() && name.length <= 80 && !/\p{Cc}/u.test(name); }
+export function parseCustomScriptInputs(input: unknown): Record<string, CustomScriptInputValue> {
+  if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).length > 30) throw new Error('Invalid script inputs');
+  const result: Record<string, CustomScriptInputValue> = {};
+  for (const [key, value] of Object.entries(input)) {
+    if (key.length > 100 || ['__proto__', 'constructor', 'prototype'].includes(key) || !['string', 'number', 'boolean'].includes(typeof value) || (typeof value === 'number' && !Number.isFinite(value)) || (typeof value === 'string' && value.length > 500)) throw new Error('Invalid script input');
+    result[key] = value as CustomScriptInputValue;
+  }
+  return result;
+}
+export function parseCustomScriptDocuments(input: unknown): CustomScriptDocument[] {
+  if (!Array.isArray(input) || input.length > 10) throw new Error('Save up to 10 scripts.');
+  const ids = new Set<string>();
+  return input.map(value => {
+    if (!value || !validId(value.id) || ids.has(value.id) || !validName(value.name) || !Number.isFinite(value.updatedAt) || value.updatedAt < 0) throw new Error('Invalid saved script');
+    validateCustomScriptSource(value.source); ids.add(value.id);
+    return { id: value.id, name: value.name.trim(), source: value.source, updatedAt: value.updatedAt };
+  });
+}
+export function parseCustomScriptInstances(input: unknown): CustomScriptInstance[] {
+  if (!Array.isArray(input) || input.length > 5) throw new Error('Add up to 5 scripts per chart.');
+  const ids = new Set<string>();
+  return input.map(value => {
+    if (!value || !validId(value.id) || ids.has(value.id) || !validId(value.scriptId) || !validName(value.name) || (value.hidden !== undefined && typeof value.hidden !== 'boolean')) throw new Error('Invalid chart script');
+    validateCustomScriptSource(value.source); ids.add(value.id);
+    if (value.publication !== undefined && (!publicationId(value.publication?.id) || !Number.isSafeInteger(value.publication?.version) || value.publication.version < 1 || value.publication.version > 200)) throw new Error('Invalid publication reference');
+    return { id: value.id, scriptId: value.scriptId, name: value.name.trim(), source: value.source, inputs: parseCustomScriptInputs(value.inputs ?? {}), ...(value.hidden !== undefined ? { hidden: value.hidden } : {}), ...(value.publication ? { publication: { id: value.publication.id, version: value.publication.version } } : {}) };
+  });
+}
+export function parseCustomStrategies(input: unknown): CustomScriptInstance[] {
+  const scripts = parseCustomScriptInstances(input);
+  if (scripts.some(script => customScriptScriptKind(script.source) !== 'strategy' || script.publication)) throw new Error('Chart strategies must be private strategy documents.');
+  return scripts;
+}
+export function runCustomScript(_source: string, _candles: Candle[], _symbol: string, _interval: string, _inputs: Record<string, CustomScriptInputValue> = {}, _signal?: AbortSignal, _publication?: PublishedReference): Promise<CustomScriptResult> {
+  return Promise.reject(new Error('Custom source execution is not included in FirstChartView Community. Use built-in indicators and strategies.'));
+}
