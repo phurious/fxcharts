@@ -1,38 +1,130 @@
 # FirstChartView Community
 
-An open, self-hosted crypto chart workspace built for personal research, paper trading, chart replay, and technical analysis.
+### Your Charts. Your Strategies. Your Workspace.
 
-> **Release status: preparation.** This repository is being separated from a private hosted product. It must not be published until the release blockers in [OPEN_SOURCE_AUDIT.md](OPEN_SOURCE_AUDIT.md) are resolved and the clean-install checks pass.
+**FirstChartView Community** is an open-source charting and trading research platform built for traders, developers, and quantitative enthusiasts who want control over their charting environment.
 
-## Community-edition principles
+Build your own trading workspace, analyze markets, develop custom indicators and strategies, replay historical price action, and experiment with trading ideas — all within an environment you control.
 
-- Your local workspace is yours: browser storage is the default.
-- Cloud sync is optional and uses **your** Supabase project.
-- Market-data adapters are explicit. This project does not bundle private data relays or redistribute vendor feeds.
-- No real-money order routing or broker credential vault is part of the public edition.
-- Custom analysis will use an independently designed JavaScript indicator and strategy API. It does not claim Pine Script compatibility.
+🌐 **Website:** https://firstchartview.com  
+💻 **Open Source:** Community Edition  
+📊 **Focus:** Charting · Technical Analysis · Backtesting · Paper Trading
 
-## Planned capabilities
+---
 
-- Live and historical crypto charts through public exchange adapters
-- Local drawing tools, layouts, watchlists, chart replay, backtesting, and paper trading
-- Optional cloud sync with documented row-level security policies
-- An extensible JavaScript strategy API and public examples
+## Why FirstChartView?
 
-## Local development
+Trading platforms should give users the freedom to understand, customize, and experiment with their own trading systems.
 
-Use Node.js 24 or 26. Copy the example environment file only if you choose to configure optional cloud sync.
+FirstChartView Community is being developed around that principle.
 
-    npm install
-    npm run dev:web
+- **Your Workspace:** Your charts, layouts, watchlists, and settings stay under your control.
+- **Self-Hosted by Design:** Run your own instance instead of depending on a centralized hosted workspace.
+- **Bring Your Own Cloud:** Optional synchronization through your own Supabase project.
+- **Extensible Analysis:** Develop custom indicators and trading strategies using JavaScript.
+- **Transparent Data Sources:** Connect explicitly to supported market-data providers without bundled private data relays.
 
-The final public setup guide will be added after the clean-room removal work is complete.
+## Core Capabilities
 
-## Legal and data-source notes
+The Community Edition is planned to include:
 
-FirstChartView Community is independent software and is not affiliated with TradingView, LuxAlgo, any exchange, or any broker. Third-party data and API terms apply; see [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md). The project is intended for research and simulation, not investment advice.
+| Category | Capabilities |
+|---|---|
+| Charting | Live and historical cryptocurrency charts |
+| Technical Analysis | Drawing tools and chart layouts |
+| Market Research | Watchlists and multi-chart workflows |
+| Chart Replay | Historical market replay |
+| Strategy Development | Custom JavaScript indicators and strategies |
+| Backtesting | Experiment with historical market conditions |
+| Paper Trading | Simulate trading without real capital |
+| Cloud Sync | Optional synchronization through your Supabase project |
+| Extensibility | Public APIs and community-developed examples |
+
+## Technology & Architecture
+
+FirstChartView Community is designed around an extensible architecture.
+
+- Browser-based local workspace storage.
+- Optional Supabase integration.
+- Explicit market-data adapters.
+- JavaScript-based indicator and strategy interfaces.
+- Independently designed analysis APIs.
+
+Custom indicator development does not imply Pine Script compatibility.
+
+## Getting Started
+
+**Requirements**
+
+- Node.js 24 or 26
+- npm
+- A modern browser
+
+**Clone the repository**
+
+```bash
+git clone <YOUR_GITHUB_REPOSITORY_URL>
+cd FirstChartView
+npm install
+npm run dev:web
+```
+
+Optional cloud synchronization can be configured using your own Supabase project.
+
+A complete installation and configuration guide will be published once the community release passes its clean-install checks.
+
+## Project Roadmap
+
+The community edition is being prepared for an initial public release.
+
+Planned development areas include:
+
+- [ ] Public community release
+- [ ] Complete self-hosting documentation
+- [ ] Public market-data adapter documentation
+- [ ] JavaScript indicator API
+- [ ] JavaScript strategy API
+- [ ] Backtesting improvements
+- [ ] Chart replay enhancements
+- [ ] Community examples and templates
+- [ ] Optional cloud synchronization
+
+## Data Sources & Licensing
+
+FirstChartView does not redistribute third-party market data.
+
+Users are responsible for complying with the terms and licensing requirements of their selected exchanges and data providers.
+
+Read: [Data Sources & Market Data Policy](docs/DATA_SOURCES.md)
+
+The project is intended for market research, educational purposes, and trading simulation. It does not provide investment advice or guarantee trading results.
+
+## Independent Project
+
+FirstChartView Community is an independent open-source project.
+
+It is not affiliated with, endorsed by, or sponsored by TradingView, LuxAlgo, any cryptocurrency exchange, or any brokerage.
+
+FirstChartView does not claim compatibility with proprietary indicators, scripts, or services belonging to third parties.
 
 ## Contributing
 
-Please read [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [TRADEMARKS.md](TRADEMARKS.md), and the release audit before opening a pull request.
-# FirstChartView.com
+We welcome contributions from developers, traders, and quantitative researchers.
+
+Before contributing, please review:
+
+- [Contributing Guidelines](CONTRIBUTING.md)
+- [Security Policy](SECURITY.md)
+- [Trademark Policy](TRADEMARKS.md)
+- [Open Source Release Audit](OPEN_SOURCE_AUDIT.md)
+
+Please note that this repository is currently undergoing preparation for its community release. Do not redistribute it until all release blockers have been resolved and clean-install checks have passed.
+
+---
+
+## FirstChartView
+
+**Own your charts. Build your strategies. Understand the markets.**
+
+🌐 https://firstchartview.com
+
