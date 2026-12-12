@@ -11,6 +11,8 @@ Build your own trading workspace, analyze markets, develop custom indicators and
 📊 **Focus:** Charting · Technical Analysis · Backtesting · Paper Trading
 
 ---
+<img width="1510" height="780" alt="Screenshot 2026-12-12 at 2 25 42 PM" src="https://github.com/user-attachments/assets/60386e1d-d5d1-4298-94e3-6ee16c664d1f" />
+---
 
 ## Why FirstChartView?
 
