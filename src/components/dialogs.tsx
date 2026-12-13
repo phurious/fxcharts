@@ -184,7 +184,7 @@ export function AlertDialog({ symbol, price, mode, onClose, onCreated }: { symbo
 }
 function alertMetricLabel(metric: AlertMetric) { return ({ price: 'Price', spread: 'Spread', premium: 'Premium', volume_spike: 'Volume spike', funding_rate: 'Funding', open_interest_change: 'Open-interest change', new_high: 'New high', new_low: 'New low', exchange_outage: 'Feed outage' } as Record<AlertMetric, string>)[metric]; }
 function alertThresholdLabel(metric: AlertMetric, symbol: string) { return metric === 'price' ? `Price (${instrument(symbol).quoteCurrency ?? 'USD'})` : metric === 'volume_spike' ? 'Minimum multiple (×)' : `${alertMetricLabel(metric)} threshold (%)`; }
-export function SettingsDialog({ workspace, patch, onClose }: { workspace: Workspace; patch: (value: Partial<Workspace>) => void; onClose: () => void }) {
+export function SettingsDialog({ workspace, patch, onClose, tickCharts = false }: { workspace: Workspace; patch: (value: Partial<Workspace>) => void; onClose: () => void; tickCharts?: boolean }) {
   const [tab, setTab] = useState('Symbol');
   const [styleError, setStyleError] = useState<string|null>(null);
   const [changes, setChanges] = useState<Partial<Workspace>>({});
@@ -199,7 +199,7 @@ export function SettingsDialog({ workspace, patch, onClose }: { workspace: Works
       <div className="settings-content form-body" role="tabpanel" id="settings-content" aria-labelledby={'settings-tab-' + tab}>
         {tab === 'Symbol' && <>
           <h3>CHART TYPE</h3>
-          <div className="settings-field"><span>Chart style</span><ToolbarChoice label="Chart style" className="field-choice" value={draft.chartType} choices={CHART_TYPE_CHOICES} onChange={value => update({ chartType: value as Workspace['chartType'] })} /></div>
+          <div className="settings-field"><span>Chart style</span><ToolbarChoice label="Chart style" className="field-choice" value={draft.chartType} choices={CHART_TYPE_CHOICES} tickCharts={tickCharts} onChange={value => update({ chartType: value as Workspace['chartType'] })} /></div>
           <ChartStyleFields type={draft.chartType} value={draft.chartStyleSettings??DEFAULT_CHART_STYLE} onChange={chartStyleSettings=>update({chartStyleSettings})}/>
           <h3>VOLUME AND INDICATORS</h3>
           <label className="checkbox-row"><span>Show volume pane</span><input type="checkbox" disabled={!!workspace.indicatorsLocked} checked={draft.showVolume} onChange={event => update({ showVolume: event.target.checked })} /></label>

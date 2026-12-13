@@ -2,10 +2,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { customScriptPlotStatusVisible } from '@/lib/customScript-visuals';
 import { marketExpired } from '@/lib/markets';
-import { intervalMinutes, intervalLabel, intervalChoices, intervalEnd } from '@/lib/timeframes';
+import { intervalMinutes, intervalLabel, intervalChoices, intervalEnd, isSecondsInterval } from '@/lib/timeframes';
 import { Activity, Bitcoin, ChevronDown, Code, Eye, EyeOff, Maximize, PanelRightClose, PanelRightOpen, Settings, X } from 'lucide-react';
 import { INDICATOR_INFO, INTERVALS, compact as compactNumber, formatInstrumentPrice, instrument } from '@/lib/instruments';
 import { useMarket } from '@/lib/hooks';
+import type { UseMarket } from '@/lib/market-hooks';
 import type { Candle, ChartSlot, Drawing, FeedMode, Indicator, TechnicalIndicator, Tool, Workspace } from '@/lib/types';
 import { resolveIndicatorSettings } from '@/lib/indicator-settings';
 import type { CrosshairSync } from '@/lib/chart-sync';
@@ -29,7 +30,7 @@ import { createFeatureEventTracker, recordFeatureEventOnce } from '@/lib/feature
 type Props = {
   config: ChartSlot; index: number; active: boolean; compact: boolean; mode: FeedMode;
   strategyRuntime: StrategyRuntime;
-  primaryMarket: ReturnType<typeof useMarket>; replayIndex: number | null;
+  primaryMarket: UseMarket; replayIndex: number | null;
   historyPaused?: boolean;
   replayCandles?: Candle[]; replaySelecting?: boolean; onReplaySelect?: (time: number) => void;
   drawings: Drawing[]; tool: Tool; selected: string | null; overlay: React.ReactNode;
@@ -81,7 +82,7 @@ export function ChartPane(props: Props) {
   }), [strategyStates, strategyVisibility, props.indicatorsHidden]); // eslint-disable-line react-hooks/exhaustive-deps
   const styleKey=JSON.stringify(config.chartStyleSettings??DEFAULT_CHART_STYLE);
   const chartStyle=useMemo(()=>({...DEFAULT_CHART_STYLE,...config.chartStyleSettings}),[styleKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  const priceBased=PRICE_CHART_TYPES.includes(config.chartType),profileType=PROFILE_CHART_TYPES.includes(config.chartType);
+  const priceBased=PRICE_CHART_TYPES.includes(config.chartType),profileType=PROFILE_CHART_TYPES.includes(config.chartType),tapeType=config.chartType==='ticks';
   const step=intervalMinutes(config.interval)*60;
   const priceDisplay=useMemo(()=>{try{return {candles:priceBased?priceChartData(sourceCandles,config.chartType,chartStyle,step):sourceCandles,error:null};}catch(e){return {candles:EMPTY,error:e instanceof Error?e.message:'Could not build price bars'};}},[sourceCandles,priceBased,config.chartType,chartStyle,step]);
   const candles=priceDisplay.candles;
@@ -93,7 +94,7 @@ export function ChartPane(props: Props) {
       loadTracker.current.recordOnce('chart_load_completed', analyticsChartKey, { load_bucket: elapsed < 1000 ? 'under_1s' : elapsed < 3000 ? '1_to_3s' : elapsed < 8000 ? '3_to_8s' : 'over_8s' });
     }
   }
-  const tape=useChartTrades(config.symbol,(sourceCandles[0]?.time??0)*1000,((sourceCandles.at(-1)?.time??0)+step)*1000,props.mode==='live'&&(config.chartType==='volume-footprint'||config.chartType==='session-volume-profile')&&sourceCandles.length>0,props.replayIndex!==null);
+  const tape=useChartTrades(config.symbol,(sourceCandles[0]?.time??0)*1000,((sourceCandles.at(-1)?.time??0)+step)*1000,props.mode==='live'&&(config.chartType==='volume-footprint'||config.chartType==='session-volume-profile'||config.chartType==='ticks')&&sourceCandles.length>0,props.replayIndex!==null);
   const profileDisplay=useMemo(()=>{try{return {bars:config.chartType==='volume-footprint'?footprintData(sourceCandles,tape.trades,chartStyle,step):config.chartType==='tpo'||config.chartType==='session-volume-profile'?sessionProfileData(sourceCandles,tape.trades,chartStyle,config.chartType,step,config.timezone==='Asia/Kolkata'?19800:0):undefined,error:null};}catch(e){return {bars:undefined,error:e instanceof Error?e.message:'Could not build price profile'};}},[sourceCandles,tape.trades,chartStyle,config.chartType,config.timezone,step]);
   const customScript = useCustomIndicators(config.customIndicators ?? [], candles, config.symbol, config.interval);
   useEffect(() => {
@@ -118,7 +119,7 @@ export function ChartPane(props: Props) {
   const replayBar = candles.at(-1);
   const quote = props.replayIndex !== null && replayBar ? { symbol: config.symbol, price: replayBar.close, bid: replayBar.close, ask: replayBar.close, open: replayBar.open, high: replayBar.high, low: replayBar.low, volume: replayBar.volume, change: replayBar.close - replayBar.open } : marketQuote;
   const legend = visibleHover ?? candles.at(-1);
-  const item = instrument(config.symbol), label = config.interval === '1440' ? '1D' : intervalLabel(config.interval);
+  const item = instrument(config.symbol), label = config.interval === '1440' ? '1D' : intervalLabel(config.interval, isSecondsInterval(config.interval, item.market?.provider));
   const referenceGold = !compact && config.symbol === 'XAUUSD' && props.mode === 'demo' && !!props.drawingSettings.referenceStyle;
   const referenceTetherGold = config.symbol === 'XAUTUSD.P' && props.mode === 'demo' && !!props.drawingSettings.referenceStyle;
   const stale = !market.data || !!market.error || Date.now() - market.data.fetchedAt > 45000;
@@ -148,14 +149,15 @@ export function ChartPane(props: Props) {
   const advancedError = priceDisplay.error ?? profileDisplay.error ?? tape.error;
   const advancedSummary = priceBased ? config.chartType==='line-break' ? chartStyle.breakLines+' lines · close-based' : 'Box '+fmt(chartBoxSize(sourceCandles,chartStyle))+' · close-based'
     : config.chartType==='tpo' ? Math.max(chartStyle.tpoMinutes,intervalMinutes(config.interval))+' min periods · candle ranges'
+    : config.chartType==='ticks' ? tape.loading ? 'Loading recorded ticks…' : tape.trades.length ? tape.trades.length.toLocaleString()+' ticks'+(tape.data?.limited?' · window limited':'') : 'No recorded ticks available in this window'
     : tape.loading ? 'Loading exchange trades…' : tape.trades.length ? tape.trades.length.toLocaleString()+' exchange trades · partial history'+(config.chartType==='volume-footprint'?' · Sell | Buy':'') : 'No exchange trades available in this window';
   return <section className={`chart-pane ${compact ? 'compact-pane' : ''}`} data-stream-status={market.streamStatus} data-stream-transport={market.streamTransport} role="group" aria-label={`Chart ${index + 1} — ${config.symbol}`} tabIndex={0} data-testid="chart-pane" data-chart-id={config.id} data-active={active} onFocus={() => props.onActivate(config.id)} onPointerDownCapture={() => props.onActivate(config.id)}>
     <div ref={header} className="chart-header"><div className="chart-title-row"><InstrumentIcon symbol={config.symbol} tiny /><Heading>{item.chartName ?? `${item.name} / U.S. Dollar`} <span>· {['1', '5', '15'].includes(config.interval) ? config.interval : label} · {item.exchange ?? (item.pair ? 'Kraken' : 'SAMPLE')}</span></Heading>{config.chartType === 'heikin-ashi' && <span className="chart-derived-note" title="Heikin Ashi chart prices are derived. Quotes and indicators use original exchange candles.">Heikin Ashi</span>}{!referenceTetherGold && <span className="instrument-flag" />}<span className={'market-open-chip'+(expired||item.market?.assetClass==='equity'&&market.data?.marketState?.open===false?' closed':'')}><i />{props.mode === 'demo' ? 'Snapshot' : expired ? 'Expired' : item.market?.assetClass === 'equity' ? market.data?.marketState ? market.data.marketState.open ? 'Open' : 'Closed' : 'Session pending' : 'Open'}</span><span className={`feed-cadence-chip ${props.mode === 'live' ? 'live-feed' : ''}`}>{feedLabel}</span>{props.mode === 'demo' && <span className="sample-feed-chip">Sample data</span>}
-      {compact && <div className="pane-selectors"><button aria-label={`Change symbol for chart ${index + 1}`} title="Change this chart's symbol" onClick={() => props.onSymbolSearch(config.id)}><ChevronDown size={13} /></button><select aria-label={`Timeframe for chart ${index + 1}`} value={config.interval} onChange={e => props.onPatch(config.id, { interval: e.target.value as ChartSlot['interval'] })}>{intervalChoices(config.interval).map(i => <option key={i.value} value={i.value}>{i.label}</option>)}</select></div>}
+      {compact && <div className="pane-selectors"><button aria-label={`Change symbol for chart ${index + 1}`} title="Change this chart's symbol" onClick={() => props.onSymbolSearch(config.id)}><ChevronDown size={13} /></button><select aria-label={`Timeframe for chart ${index + 1}`} value={config.interval} onChange={e => props.onPatch(config.id, { interval: e.target.value as ChartSlot['interval'] })}>{intervalChoices(config.interval, undefined, item.market?.provider).map(i => <option key={i.value} value={i.value}>{i.label}</option>)}</select></div>}
       <div className="chart-heading-actions"><span className={!active ? 'inactive-pane-control' : ''}><IconButton icon={props.sidebar ? PanelRightClose : PanelRightOpen} label="Toggle watchlist panel" onClick={props.onSidebar} /></span><IconButton icon={Maximize} label={compact ? `Fit chart ${index + 1} to data` : 'Fit chart to data'} onClick={() => chart.current?.fit()} /></div>
     </div>
       <div className={`ohlc-row ${legend ? legend.close >= legend.open ? 'positive' : 'negative' : ''}`}>{legend ? <><span>O<b>{fmt(legend.open)}</b></span><span>H<b>{fmt(legend.high)}</b></span><span>L<b>{fmt(legend.low)}</b></span><span>C<b>{fmt(legend.close)}</b></span><span>{legend.close >= legend.open ? '+' : ''}{fmt(legend.close - legend.open)} ({(legend.open>0?(legend.close / legend.open - 1) * 100:0).toFixed(2)}%)</span></> : <span>{market.loading ? 'Loading price history…' : option ? 'No traded candles available for this contract' : 'No price history available'}</span>}</div>
-      {(priceBased||profileType)&&<div className="advanced-chart-legend" data-testid="advanced-chart-legend"><strong>{advancedName}</strong><span>{advancedSummary}</span><button aria-label={advancedName+' settings'} title="Chart style settings" onClick={()=>setStyleSettingsOpen(true)}><Settings size={14}/></button>{advancedError&&<span className="form-error" role="alert">{advancedError}</span>}</div>}
+      {(priceBased||profileType||tapeType)&&<div className="advanced-chart-legend" data-testid="advanced-chart-legend"><strong>{advancedName}</strong><span>{advancedSummary}</span><button aria-label={advancedName+' settings'} title="Chart style settings" onClick={()=>setStyleSettingsOpen(true)}><Settings size={14}/></button>{advancedError&&<span className="form-error" role="alert">{advancedError}</span>}</div>}
       <div className="chart-order-row"><button className="quote-box sell" title={option ? 'Option charts support analysis; paper option execution is not available.' : props.mode === 'live' ? 'Open sell order ticket' : 'Open paper trading'} disabled={!quote || stale || expired || option || props.replayIndex !== null} onClick={() => props.onPaper('sell')}><strong>{quote ? fmt(quote.bid ?? quote.price) : '—'}</strong><span>SELL</span></button><span className="quote-currency">{quote?.bid && quote.ask ? config.symbol === 'XAUUSD' ? ((quote.ask - quote.bid) * 100).toFixed(1) : fmt(quote.ask - quote.bid) : item.quoteCurrency ?? 'USD'}</span><button className="quote-box buy" title={option ? 'Option charts support analysis; paper option execution is not available.' : props.mode === 'live' ? 'Open buy order ticket' : 'Open paper trading'} disabled={!quote || stale || expired || option || props.replayIndex !== null} onClick={() => props.onPaper('buy')}><strong>{quote ? fmt(quote.ask ?? quote.price) : '—'}</strong><span>BUY</span></button><span className={`mode-label ${props.mode === 'demo' ? 'demo' : ''}`}>{props.replayIndex !== null ? 'HISTORICAL REPLAY' : props.mode === 'demo' ? 'SAMPLE DATA' : `LIVE · ${feedLabel.toUpperCase()}`}</span></div>
       {compact && <div className="pane-crosshair-readout"><span>{active ? 'Selected chart' : `Chart ${index + 1}`}</span>{hover && <time data-testid="crosshair-readout" dateTime={new Date((hover.sourceTime ?? hover.time) * 1000).toISOString()}>{new Date(hover.time * 1000).toLocaleString('en-GB', { timeZone: 'UTC', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })} UTC</time>}</div>}
       {!compact && config.showVolume && !props.indicatorsHidden && <div className="volume-legend">{referenceTetherGold ? 'Vol · Ticks' : 'Vol'} <span className={legend && legend.close < legend.open ? 'negative' : 'positive'}>{legend ? compactNumber(legend.volume) : '—'}</span></div>}

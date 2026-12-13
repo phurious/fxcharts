@@ -128,7 +128,8 @@ async function drainCatalogs() {
 }
 export function searchExchangeMarkets(query: string, provider: string, type: string, retry = false, complete = false) {
   if (provider !== 'all' && !ENABLED_PROVIDERS.some(item => item.id === provider)) throw new Error('Provider unavailable for public charting.');
-  const targets = provider === 'all' ? [...ENABLED_PROVIDERS].sort((a,b) => (PRIORITY.indexOf(a.id) < 0 ? 100 : PRIORITY.indexOf(a.id)) - (PRIORITY.indexOf(b.id) < 0 ? 100 : PRIORITY.indexOf(b.id))) : ENABLED_PROVIDERS.filter(item => item.id === provider);
+  // Adapter providers (offline archives) have no exchange catalog to load.
+  const targets = (provider === 'all' ? [...ENABLED_PROVIDERS].sort((a,b) => (PRIORITY.indexOf(a.id) < 0 ? 100 : PRIORITY.indexOf(a.id)) - (PRIORITY.indexOf(b.id) < 0 ? 100 : PRIORITY.indexOf(b.id))) : ENABLED_PROVIDERS.filter(item => item.id === provider)).filter(target => target.id !== 'backtest' && target.id !== 'oanda');
   for (const target of targets) {
     const saved = state.catalogs.get(target.id);
     if (!saved || retry && saved.status !== 'pending' && Date.now() - saved.updated > 1000 || saved.status === 'ready' && (Date.now() - saved.updated > (isDeltaProvider(target.id)?60000:3600000)||isDeltaProvider(target.id)&&saved.markets.some(m=>marketExpired(m))) || saved.status==='error'&&Date.now()-saved.updated>30000) {
@@ -139,10 +140,20 @@ export function searchExchangeMarkets(query: string, provider: string, type: str
   const term = query.toUpperCase().replace(/[\s/]/g, '');
   const names: Record<string, string> = { BTC: 'BITCOIN', ETH: 'ETHEREUM', SOL: 'SOLANA', XRP: 'RIPPLE', DOGE: 'DOGECOIN', XAUT: 'TETHER GOLD' };
   const eligible=(market:MarketRef)=>market.active!==false&&!marketExpired(market);
+  // The backtest archive is a fixed offline market served by its own adapter.
+  const backtestMarket: MarketRef = { key: 'backtest:EUR/USD', provider: 'backtest', exchangeSymbol: 'EUR/USD', base: 'EUR', quote: 'USD', type: 'spot', intervals: providerIntervals('backtest'), name: 'Euro / U.S. Dollar · Backtest archive' };
+  const backtestHit = (provider === 'backtest' || provider === 'all') && (!term || ['EUR/USD', 'EURUSD', 'EURO', backtestMarket.name ?? ''].some(value => value.toUpperCase().includes(term)));
+  const backtestHits: MarketRef[] = backtestHit ? [backtestMarket] : [];
+  // Oanda forex pairs are served by the polling adapter; expose the major pairs
+  // directly instead of loading an exchange catalog.
+  const OANDA_NAMES: Record<string, string> = { 'EUR/USD': 'Euro / U.S. Dollar', 'GBP/USD': 'British Pound / U.S. Dollar', 'USD/JPY': 'U.S. Dollar / Japanese Yen', 'USD/CHF': 'U.S. Dollar / Swiss Franc', 'AUD/USD': 'Australian Dollar / U.S. Dollar', 'USD/CAD': 'U.S. Dollar / Canadian Dollar', 'NZD/USD': 'New Zealand Dollar / U.S. Dollar', 'EUR/GBP': 'Euro / British Pound', 'EUR/JPY': 'Euro / Japanese Yen', 'GBP/JPY': 'British Pound / Japanese Yen', 'XAU/USD': 'Gold / U.S. Dollar', 'XAG/USD': 'Silver / U.S. Dollar' };
+  const OANDA_PAIRS = Object.keys(OANDA_NAMES);
+  const oandaHits: MarketRef[] = provider === 'oanda' || provider === 'all' ? OANDA_PAIRS.filter(pair => !term || ['EUR/USD', 'EURUSD', 'GBPUSD', 'USDJPY', 'USDCHF', 'AUDUSD', 'USDCAD', 'NZDUSD', 'EURGBP', 'EURJPY', 'GBPJPY', 'XAUUSD', 'XAGUSD', 'GOLD', 'SILVER', pair, OANDA_NAMES[pair] ?? ''].some(value => value.toUpperCase().includes(term))).map(pair => ({ key: 'oanda:' + pair, provider: 'oanda', exchangeSymbol: pair, base: pair.split('/')[0], quote: pair.split('/')[1], type: 'spot', intervals: providerIntervals('oanda'), name: OANDA_NAMES[pair] + ' · Oanda forex', assetClass: pair.startsWith('XAU') || pair.startsWith('XAG') ? 'commodity' : undefined }) as MarketRef) : [];
   const buckets = targets.map(target => (state.catalogs.get(target.id)?.markets ?? []).filter(market => eligible(market)&&(type === 'all' || type==='rwa'&&['rwa','commodity'].includes(market.assetClass??'') || market.type === type) && (!term || [marketDisplay(market), target.id + ':' + marketDisplay(market),market.name??'',market.nativeId??'', market.base, names[market.base] ?? ''].some(value => value.toUpperCase().includes(term)))).slice(0, 30));
   const markets: MarketRef[] = [];
   for (let index = 0; index < 30 && markets.length < 200; index++) for (const bucket of buckets) if (bucket[index] && markets.length < 200) markets.push(bucket[index]);
-  return { markets: complete ? targets.flatMap(target => (state.catalogs.get(target.id)?.markets ?? []).filter(eligible)) : markets, updatedAt: provider === 'all' ? undefined : state.catalogs.get(provider)?.updated, loading: targets.some(target => state.catalogs.get(target.id)?.status === 'pending'), loadedProviders: targets.filter(target => state.catalogs.get(target.id)?.status === 'ready').length, totalProviders: targets.length, errors: targets.flatMap(target => { const catalog = state.catalogs.get(target.id); return catalog?.error ? [{ provider: target.id, name: providerName(target.id), error: catalog.error }] : []; }) };
+  const results = markets.length || !(backtestHits.length || oandaHits.length) ? markets : [...backtestHits, ...oandaHits, ...markets];
+  return { markets: complete ? targets.flatMap(target => (state.catalogs.get(target.id)?.markets ?? []).filter(eligible)).concat(provider === 'backtest' ? [backtestMarket] : provider === 'oanda' ? oandaHits : []) : results, updatedAt: provider === 'all' ? undefined : state.catalogs.get(provider)?.updated, loading: targets.some(target => state.catalogs.get(target.id)?.status === 'pending'), loadedProviders: targets.filter(target => state.catalogs.get(target.id)?.status === 'ready').length, totalProviders: targets.length, errors: targets.flatMap(target => { const catalog = state.catalogs.get(target.id); return catalog?.error ? [{ provider: target.id, name: providerName(target.id), error: catalog.error }] : []; }) };
 }
 export function decodeExchangeCandles(rows: unknown,allowZero=false): Candle[] {
   if (!Array.isArray(rows)) throw new Error('Provider returned invalid candle data.');

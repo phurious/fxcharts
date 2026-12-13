@@ -22,15 +22,17 @@ export function parseIntervalInput(input: string): Interval | null {
   return isInterval(value) ? value : null;
 }
 export const intervalMinutes = (interval: string) => isCalendarInterval(interval) ? Number(interval.slice(0, -1)) * 43200 : Number(interval);
-export function intervalLabel(interval: Interval) {
+// Seconds intervals are provider-scoped: the same Interval value means seconds
+// where a provider publishes Ns frames and minutes everywhere else.
+export function intervalLabel(interval: Interval, seconds = false) {
   if (isCalendarInterval(interval)) return interval === '1M' ? 'M' : interval;
+  if (seconds) return Number(interval) + 's';
   const minutes = Number(interval);
   return minutes < 60 || minutes % 60 ? minutes + 'm' : minutes < 1440 ? minutes / 60 + 'h' : minutes % 10080 === 0 ? (minutes === 10080 ? 'W' : minutes / 10080 + 'W') : minutes === 1440 ? 'D' : minutes / 1440 + 'D';
 }
-export function intervalDescription(interval: Interval) {
-  const minutes = intervalMinutes(interval);
-  const amount = isCalendarInterval(interval) ? Number(interval.slice(0, -1)) : minutes >= 10080 && minutes % 10080 === 0 ? minutes / 10080 : minutes >= 1440 ? minutes / 1440 : minutes >= 60 && minutes % 60 === 0 ? minutes / 60 : minutes;
-  const unit = isCalendarInterval(interval) ? 'month' : minutes >= 10080 && minutes % 10080 === 0 ? 'week' : minutes >= 1440 ? 'day' : minutes >= 60 && minutes % 60 === 0 ? 'hour' : 'minute';
+export function intervalDescription(interval: Interval, seconds = false) {
+  const amount = seconds ? Number(interval) : intervalMinutes(interval);
+  const unit = seconds ? 'second' : isCalendarInterval(interval) ? 'month' : intervalMinutes(interval) >= 10080 && intervalMinutes(interval) % 10080 === 0 ? 'week' : intervalMinutes(interval) >= 1440 ? 'day' : intervalMinutes(interval) >= 60 && intervalMinutes(interval) % 60 === 0 ? 'hour' : 'minute';
   return amount + ' ' + unit + (amount === 1 ? '' : 's');
 }
 export function intervalStart(time: number, interval: Interval): number {
@@ -47,19 +49,30 @@ export function shiftInterval(time: number, interval: Interval, count: number) {
   return Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + count * Number(interval.slice(0, -1)), 1) / 1000;
 }
 export const intervalEnd = (time: number, interval: Interval) => shiftInterval(intervalStart(time, interval), interval, 1);
-export function intervalChoices(selected: Interval, custom: Interval[] = []) {
+// A backtest archive frame list determines which seconds bars a provider serves.
+const SECONDS_FRAMES: Record<string, string[]> = { backtest: ['1s', '5s', '15s', '30s'] };
+export function intervalChoices(selected: Interval, custom: Interval[] = [], provider?: string) {
+  const secondsFrames = provider ? SECONDS_FRAMES[provider] : undefined;
+  const seconds = secondsFrames?.map(frame => frame.slice(0, -1) as Interval);
   const group = (value: Interval) => intervalMinutes(value) >= 1440 ? 2 : intervalMinutes(value) % 60 === 0 ? 1 : 0;
-  return [...new Set([...INTERVALS.map(item => item.value), ...custom.filter(isInterval), selected])].sort((a, b) => group(a) - group(b) || intervalMinutes(a) - intervalMinutes(b)).map(value => ({ value, label: intervalLabel(value) }));
+  const choices = [...new Set([...INTERVALS.map(item => item.value), ...custom.filter(isInterval), selected])].filter(value => !seconds?.includes(value) || !secondsFrames).sort((a, b) => group(a) - group(b) || intervalMinutes(a) - intervalMinutes(b)).map(value => ({ value, label: intervalLabel(value) }));
+  return seconds ? [...seconds.sort((a, b) => Number(a) - Number(b)).map(value => ({ value, label: value + 's' })), ...choices] : choices;
 }
 export function timeframeCode(interval: Interval) {
   if (isCalendarInterval(interval)) return interval;
   const minutes = Number(interval);
   return minutes % 10080 === 0 ? minutes / 10080 + 'w' : minutes % 1440 === 0 ? minutes / 1440 + 'd' : minutes % 60 === 0 ? minutes / 60 + 'h' : minutes + 'm';
 }
-export function sourceInterval(timeframes: Record<string, unknown> | undefined, requested: Interval): Interval | null {
+// Seconds intervals are provider-scoped: Interval '5' means 5 seconds where the
+// provider publishes Ns frames (backtest archive), minutes everywhere else.
+export const secondsProviders = new Set(['backtest']);
+export const isSecondsInterval = (interval: Interval, provider?: string) => intervalMinutes(interval) < 60 && (!provider || secondsProviders.has(provider));
+export function sourceInterval(timeframes: Record<string, unknown> | undefined, requested: Interval, seconds = false): Interval | null {
   if (!timeframes) return null;
   const available = (code: string) => Object.hasOwn(timeframes, code) && timeframes[code] !== undefined && timeframes[code] !== null;
   if (available(timeframeCode(requested))) return requested;
+  // Ns frames resolve before the minute fallback so '5' hits '5s', not '5m'.
+  if (seconds && available(Number(requested) + 's')) return requested;
   if (isCalendarInterval(requested) && available('1M')) return '1M';
   const target = intervalMinutes(requested);
   const candidates: Interval[] = ['1440', '240', '120', '60', '30', '15', '5', '3', '1'];

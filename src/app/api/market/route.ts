@@ -26,13 +26,13 @@ export async function GET(request: Request) {
 
     const providerId = parseMarketKey(symbol)?.provider;
     const adapterMarket = providerId === 'oanda' || providerId === 'backtest';
-    const exchangeKey = !adapterMarket && parseMarketKey(symbol) ? symbol : !['1', '5', '15', '60', '240', '1440'].includes(interval) ? historyMarketKey(symbol) : null;
+    const exchangeKey = !adapterMarket && (parseMarketKey(symbol) ? symbol : !['1', '5', '15', '60', '240', '1440'].includes(interval) ? historyMarketKey(symbol) : null);
     const snapshot = exchangeKey ? await (await import('@/server/exchange-data')).getExchangeSnapshot(exchangeKey, interval as Interval, candlesOnly ? { fast: true } : undefined) : null;
     const candles = snapshot ? snapshot.candles : await getCandles(symbol, interval as Interval, 'live');
     if (!candles.length && snapshot?.market.type !== 'option') throw new Error('No exchange candles are available for this market and timeframe.');
     const quotes = candlesOnly ? [] : await getQuotes('live', symbol, watched);
     const item = instrument(symbol);
     const source = snapshot ? null : sourceInterval(Object.fromEntries((PROVIDERS.find(provider => provider.id === (item.market?.provider ?? (item.deltaSymbol ? 'delta-india' : 'kraken')))?.timeframes ?? []).map(frame => [frame, true])), interval as Interval);
-    return Response.json({ candles, candleSource: 'exchange', quotes, mode: 'live', historyStorage: 'disabled', ...(snapshot ? { market: snapshot.market } : {}), ...(snapshot?.aggregation ? { aggregation: snapshot.aggregation } : source && source !== interval ? { aggregation: { sourceInterval: source, interval } } : {}), provider: item.exchange ?? (item.deltaSymbol ? 'Delta Exchange India' : 'Kraken'), fetchedAt: Date.now(), pollingSeconds: 15 }, { headers: browserDataHeaders(DATA_CACHE_SECONDS.market) });
+    return Response.json({ candles, candleSource: 'exchange', quotes, mode: 'live', historyStorage: 'disabled', ...(snapshot ? { market: snapshot.market } : {}), ...(snapshot?.aggregation ? { aggregation: snapshot.aggregation } : source && source !== interval ? { aggregation: { sourceInterval: source, interval } } : {}), provider: item.exchange ?? PROVIDERS.find(provider => provider.id === (item.market?.provider ?? (item.deltaSymbol ? 'delta-india' : 'kraken')))?.name ?? (item.deltaSymbol ? 'Delta Exchange India' : 'Kraken'), fetchedAt: Date.now(), pollingSeconds: 15 }, { headers: browserDataHeaders(DATA_CACHE_SECONDS.market) });
   } catch (error) { return errorResponse(error, 502); }
 }

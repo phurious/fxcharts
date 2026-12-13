@@ -879,14 +879,18 @@ _BUILTINS_DIR = Path(__file__).resolve().parent / "builtins"
 # list_builtins() recompiles every bundled .pine file per HTTP GET; memoize
 # on the newest source mtime so the catalogue is rebuilt only when a file
 # actually changes.
+_LIBRARIES_DIR = Path(__file__).resolve().parent / "libraries"
 _BUILTIN_LIST_CACHE = {"key": None, "data": None}
 _BUILTIN_LIST_LOCK = threading.Lock()
 
 
 def _builtins_stamp():
     try:
-        return max(
-            p.stat().st_mtime_ns for p in _BUILTINS_DIR.glob("*.pine"))
+        stamps = [p.stat().st_mtime_ns for p in _BUILTINS_DIR.glob("*.pine")]
+        # Library files resolve imports (e.g. acp.pine needs utils.pine);
+        # their arrival/changes must invalidate the cached catalogue too.
+        stamps.extend(p.stat().st_mtime_ns for p in _LIBRARIES_DIR.glob("*.pine"))
+        return max(stamps)
     except ValueError:
         return 0  # no files
     except OSError:

@@ -16,6 +16,22 @@ import { browserExchangeAvailable, browserExchangeHistory } from './browser-exch
 // History comes directly from providers; credentials never enter browser caches.
 const EMPTY_QUOTES: Quote[] = [];
 
+export interface UseMarket {
+  data: MarketSnapshot | null;
+  quote?: Quote;
+  quoteFetchedAt?: number;
+  error: string | null;
+  loading: boolean;
+  historyLoading: boolean;
+  historyError: string | null;
+  loadOlder: (before?: number, replenish?: boolean) => Promise<HistoryPage | null>;
+  streamStatus: StreamStatus;
+  streamTransport: string;
+  streamError: string | null;
+  provider?: string;
+  refresh: () => void;
+}
+
 export function usePrefetchMarketHistory(symbols:string[],interval:Interval,mode:FeedMode,selected:string,enabled:boolean){
   const scope=clientAccountKey(),key=[...new Set(symbols)].slice(0,32).sort().join(',');
   useEffect(()=>{if(!enabled||mode!=='live'||!key)return;return prefetchMarketSnapshots(scope,key.split(','),interval,mode,selected);},[scope,key,interval,mode,enabled,selected]);
@@ -36,7 +52,7 @@ export function useWatchlistQuotes(symbols: string[], mode: FeedMode, baseline: 
   return useMemo(() => enabled && mode === 'live' ? liveStreamClient().mergeQuotes(baseline) : baseline, [baseline, key, mode, version, enabled]);
 }
 
-export function useMarket(symbol: string, interval: Interval, mode: FeedMode, enabled = true, watched: string[] = []) {
+export function useMarket(symbol: string, interval: Interval, mode: FeedMode, enabled = true, watched: string[] = []): UseMarket {
   const scope = clientAccountKey(), key = `${scope}|${symbol}:${interval}:${mode}`;
   const [state, setState] = useState<{ key: string; data: MarketSnapshot | null }>({ key: '', data: null });
   const [errorState, setErrorState] = useState<{key:string;error:string|null}>({key:'',error:null}), [loading, setLoading] = useState(true), [revision, setRevision] = useState(0);

@@ -10,8 +10,8 @@ import { intervalDescription, intervalMinutes, isInterval } from '@/lib/timefram
 import type { Interval } from '@/lib/types';
 import { ChartStyleIcon } from './chart-style-icons';
 
-export function ToolbarChoice({ label, value, choices, onChange, className, icon, disabled = false, actionMenu = false, onCustomInterval }: {
-  label: string; value: string; choices: { value: string; label: string; group?: string; disabled?: boolean; reason?: string }[]; onChange: (value: string) => void; className: string; icon?: ReactNode; disabled?: boolean; actionMenu?: boolean; onCustomInterval?: () => void;
+export function ToolbarChoice({ label, value, choices, onChange, className, icon, disabled = false, actionMenu = false, onCustomInterval, secondsProvider = false, tickCharts = false }: {
+  label: string; value: string; choices: { value: string; label: string; group?: string; disabled?: boolean; reason?: string }[]; onChange: (value: string) => void; className: string; icon?: ReactNode; disabled?: boolean; actionMenu?: boolean; onCustomInterval?: () => void; secondsProvider?: boolean; tickCharts?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<string[]>(['Ticks', 'Seconds']);
@@ -51,14 +51,17 @@ export function ToolbarChoice({ label, value, choices, onChange, className, icon
   }, [open]);
   return <div ref={root} className={`${className} toolbar-choice`}>
     <button ref={trigger} className="toolbar-choice-trigger" disabled={disabled} aria-label={`Choose ${label.toLowerCase()}`} aria-haspopup="menu" aria-expanded={open} title={label} onClick={() => setOpen(value => !value)}>{icon ?? choices.find(choice => choice.value === value)?.label}{className.includes('field-choice') && <ChevronDown size={16} />}</button>
-    {!actionMenu && <select className="toolbar-choice-native" aria-label={label} value={value} disabled={disabled} tabIndex={-1} onChange={event => { if (!choices.find(choice => choice.value === event.target.value)?.disabled) onChange(event.target.value); setOpen(false); }}>{choices.map(choice => <option key={choice.value} value={choice.value} disabled={choice.disabled}>{choice.label}</option>)}</select>}
+    {!actionMenu && <select className="toolbar-choice-native" aria-label={label} value={value} disabled={disabled} tabIndex={-1} onChange={event => { const selected = choices.find(choice => choice.value === event.target.value); if (!selected?.disabled) onChange(event.target.value); setOpen(false); }}>{choices.filter(choice => !(chartType && choice.group === 'ticks' && !tickCharts && choice.value !== value)).map(choice => <option key={choice.value} value={choice.value} disabled={disabled || choice.disabled}>{choice.label}</option>)}</select>}
     {open && <div ref={menu} popover="manual" className={`toolbar-choice-menu ${chartType ? 'chart-type-menu' : ''} ${timeframe ? 'timeframe-menu' : ''}`} role="menu" aria-label={`${label} options`} onKeyDown={event => {
       const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
       const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); buttons[(index + (event.key === 'ArrowDown' ? 1 : buttons.length - 1)) % buttons.length]?.focus(); }
       if (event.key === 'Home') { event.preventDefault(); buttons[0]?.focus(); }
       if (event.key === 'End') { event.preventDefault(); buttons.at(-1)?.focus(); }
-    }}>{timeframe && <><button className="custom-interval-action" role="menuitem" disabled={!onCustomInterval} onClick={() => { setOpen(false); onCustomInterval?.(); }}><Plus size={22} /><span>Add custom interval…</span></button>{['Ticks', 'Seconds'].map(group => <div className="timeframe-section" key={group}><button className="toolbar-menu-group" role="menuitem" aria-expanded={!collapsed.includes(group)} onClick={() => setCollapsed(current => current.includes(group) ? current.filter(item => item !== group) : [...current, group])}><span>{group}</span><ChevronDown size={14} style={{ transform: collapsed.includes(group) ? undefined : 'rotate(180deg)' }} /></button>{!collapsed.includes(group) && <p className="timeframe-unavailable">{group === 'Ticks' ? 'Requires a complete source trade stream.' : 'Second-resolution candle history is not connected.'}</p>}</div>)}</>}{choices.map((choice, index) => {
+    }}>{timeframe && <><button className="custom-interval-action" role="menuitem" disabled={!onCustomInterval} onClick={() => { setOpen(false); onCustomInterval?.(); }}><Plus size={22} /><span>Add custom interval…</span></button>{secondsProvider ? null : ['Ticks', 'Seconds'].map(group => <div className="timeframe-section" key={group}><button className="toolbar-menu-group" role="menuitem" aria-expanded={!collapsed.includes(group)} onClick={() => setCollapsed(current => current.includes(group) ? current.filter(item => item !== group) : [...current, group])}><span>{group}</span><ChevronDown size={14} style={{ transform: collapsed.includes(group) ? undefined : 'rotate(180deg)' }} /></button>{!collapsed.includes(group) && <p className="timeframe-unavailable">{group === 'Ticks' ? 'Requires a complete source trade stream.' : 'Second-resolution candle history is not connected.'}</p>}</div>)}{choices.map((choice, index) => {
+      const disabled = chartType && choice.group === 'ticks' && !tickCharts ? true : choice.disabled;
+      const hidden = chartType && choice.group === 'ticks' && !tickCharts && choice.value !== value;
+      if (hidden) return null;
       const intervalGroup = (key: string) => intervalMinutes(key) >= 1440 ? 'Days' : intervalMinutes(key) >= 60 && intervalMinutes(key) % 60 === 0 ? 'Hours' : 'Minutes';
       const group = timeframe ? intervalGroup(choice.value) : '';
       const previousGroup = timeframe && index > 0 ? intervalGroup(choices[index - 1].value) : '';
@@ -71,7 +74,7 @@ export function ToolbarChoice({ label, value, choices, onChange, className, icon
           {!actionMenu && !chartType && !timeframe && choice.value === value && <Check className="menu-selection-check" size={16} aria-hidden="true" />}
         </button>}
       </div>;
-    })}</div>}
+    })}</>}</div>}
   </div>;
 }
 

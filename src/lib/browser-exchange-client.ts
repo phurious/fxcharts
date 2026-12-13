@@ -10,9 +10,12 @@ export type BrowserExchangeEvent = {type:'update';update:StreamUpdate}|{type:'st
 type Pending = {resolve:(value:any)=>void;reject:(error:Error)=>void;timer:ReturnType<typeof setTimeout>;cleanup:()=>void;provider:string};
 type Resolved = {market:MarketRef;timeframes:Record<string,string>};
 function browserExchangeMarket(symbol:string) {try{return instrument(symbol).market??parseMarketKey(symbol)??parseMarketKey(historyMarketKey(symbol));}catch{return null;}}
+// Server-adapter providers (backtest archives, Oanda REST) have no browser
+// exchange worker: their data must come from the server, never the client worker.
+const SERVER_ADAPTER_PROVIDERS: Record<string, boolean> = { backtest: true, oanda: true };
 export function browserExchangeAvailable(symbol?:string) {
   const market = symbol ? browserExchangeMarket(symbol) : null;
-  return typeof window !== 'undefined' && !!window.location && typeof Worker !== 'undefined' && (!symbol || !!market && !['equity','index'].includes(market.assetClass??'') && !marketExpired(market) && (market.type!=='option'||!!market.expiry) && ENABLED_PROVIDERS.some(provider=>provider.id===market.provider));
+  return typeof window !== 'undefined' && !!window.location && typeof Worker !== 'undefined' && (!symbol || !!market && !['equity','index'].includes(market.assetClass??'') && !marketExpired(market) && (market.type!=='option'||!!market.expiry) && !SERVER_ADAPTER_PROVIDERS[market.provider] && ENABLED_PROVIDERS.some(provider=>provider.id===market.provider));
 }
 export class BrowserExchangeClient {
   private worker?:Worker;

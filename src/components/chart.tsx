@@ -9,7 +9,7 @@ import {
 import { bollinger, closes, ema, macd, rsi, sma } from '@/lib/indicators';
 import { resolveIndicatorSettings } from '@/lib/indicator-settings';
 import type { IndicatorInputs } from '@/lib/types';
-import type { Anchor, Candle, ChartType, CursorMode, Drawing, DrawingStyle, DrawingType, Indicator, PaperAccount, Tool } from '@/lib/types';
+import type { Anchor, Candle, ChartType, CursorMode, Drawing, DrawingStyle, DrawingType, Indicator, PaperAccount, PublicTrade, Tool } from '@/lib/types';
 import { DRAWING_SPECS, drawingVisible, newDrawing, parseDrawings, positionMetrics, snapPrice } from '@/lib/drawings';
 import { candlesInRange, cursorRectangle, drawingCalculations } from '@/lib/drawing-math';
 import { LEGACY_DRAWINGS } from '@/lib/drawing-geometry';
@@ -43,6 +43,7 @@ type Props = {
   indicatorSettings?: IndicatorInputs;
   chartStyleSettings?: import('@/lib/types').ChartStyleSettings;
   profileData?: ProfileBar[];
+  trades?: PublicTrade[];
   strategyResults?: StrategyChartResult[];
   emptyMessage?: string;
   customPlots?: { instanceId: string; result: import('@/lib/types').CustomScriptResult }[];
@@ -389,7 +390,8 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
             const kind = latest.current.chartType;
             const ohlc = ['bars', 'candles', 'hollow-candles', 'volume-candles', 'hlc-area', 'high-low', 'heikin-ashi', ...PRICE_CHART_TYPES, ...PROFILE_CHART_TYPES].includes(kind);
             const display = PROFILE_CHART_TYPES.includes(kind) ? latest.current.profileData ?? data : ohlc ? candleDisplayData(data, kind) : data;
-            const values = ohlc ? display.map(c => ({ ...c, time: toChartTime(c.time) })) : kind === 'columns' ? data.map(c => ({ time: toChartTime(c.time), value: c.close, color: c.close >= c.open ? latest.current.__palette!.up : latest.current.__palette!.down })) : line(close);
+            const tickPoints = kind === 'ticks' ? (latest.current.trades ?? []).filter(trade => trade.price > 0).map(trade => ({ time: toChartTime(trade.time / 1000), value: trade.price })) : null;
+            const values = tickPoints ?? (ohlc ? display.map(c => ({ ...c, time: toChartTime(c.time) })) : kind === 'columns' ? data.map(c => ({ time: toChartTime(c.time), value: c.close, color: c.close >= c.open ? latest.current.__palette!.up : latest.current.__palette!.down })) : line(close));
             if (kind === 'baseline') series.applyOptions({ baseValue: { type: 'price', price: data[0].close } });
             if (container.current) { container.current.dataset.mainSeriesType = series.seriesType(); container.current.dataset.mainSeriesClose = String(display.at(-1)!.close); }
             if(container.current) container.current.dataset.profileCells=String((latest.current.profileData??[]).reduce((sum,c)=>sum+(c.footprint?.length??c.profile?.cells.length??0),0));
@@ -398,8 +400,13 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
             if (!latest.current.indicatorsHidden) for (const script of latest.current.customPlots ?? []) for (const plot of script.result.plots) if (plot.style === 'barcolor' && customScriptPlotVisible(plot)) for (const point of plot.data) if (point.color && point.color !== 'transparent') colors.set(point.time, point.color);
             const last = display.at(-1)!;
             const direction = kind === 'baseline' ? last.close >= data[0].close : kind === 'hollow-candles' ? last.close >= (display.at(-2)?.close ?? last.open) : last.close >= last.open;
-            const color = ohlc ? colors.get(last.time) ?? (direction ? latest.current.__palette!.up : latest.current.__palette!.down) : ['baseline', 'columns'].includes(kind) ? direction ? latest.current.__palette!.up : latest.current.__palette!.down : latest.current.__palette!.blue;
+            const color = kind === 'ticks' ? latest.current.__palette!.blue : ohlc ? colors.get(last.time) ?? (direction ? latest.current.__palette!.up : latest.current.__palette!.down) : ['baseline', 'columns'].includes(kind) ? direction ? latest.current.__palette!.up : latest.current.__palette!.down : latest.current.__palette!.blue;
             lastPriceLabel.current = { time: data.at(-1)!.sourceTime ?? data.at(-1)!.time, price: last.close, color };
+            if (kind === 'ticks') {
+              series.setData(tickPoints as { time: UTCTimestamp; value: number }[]);
+              if (container.current) container.current.dataset.mainSeriesClose = String(tickPoints?.at(-1)?.value ?? last.close);
+              break;
+            }
             series.setData([...values.map(point => { const color = colors.get(marketTimestamp(Number(point.time), latest.current.timezone)); return color ? { ...point, color, wickColor: color, borderColor: color } : point; }), ...future]); break;
           }
           case 'volume': series.setData(data.map(c => ({ time: toChartTime(c.time), value: c.volume, color: c.close >= c.open ? latest.current.__palette!.volumeUp : latest.current.__palette!.volumeDown }))); break;
@@ -538,7 +545,7 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
       : props.chartType === 'columns' ? api.addSeries(HistogramSeries, { color: palette.blue })
       : props.chartType === 'baseline' ? api.addSeries(BaselineSeries, { baseValue: { type: 'price', price: props.candles[0]?.close ?? 0 }, topLineColor: palette.up, bottomLineColor: palette.down, topFillColor1: palette.up + '33', topFillColor2: palette.up + '08', bottomFillColor1: palette.down + '08', bottomFillColor2: palette.down + '33' })
       : props.chartType === 'area' ? api.addSeries(AreaSeries, { lineColor: palette.blue, topColor: palette.blue + '38', bottomColor: palette.blue + '02', lineWidth: 2 })
-      : api.addSeries(LineSeries, { color: palette.blue, lineWidth: 2, pointMarkersVisible: props.chartType === 'line-markers', pointMarkersRadius: 3, lineType: props.chartType === 'step-line' ? LineType.WithSteps : LineType.Simple });
+      : api.addSeries(LineSeries, { color: palette.blue, lineWidth: props.chartType === 'ticks' ? 1 : 2, pointMarkersVisible: props.chartType === 'line-markers' || props.chartType === 'ticks', pointMarkersRadius: props.chartType === 'ticks' ? 1.5 : 3, lineType: props.chartType === 'step-line' ? LineType.WithSteps : LineType.Simple });
     base.applyOptions({ priceFormat: { type: 'custom', formatter: (price: number) => formatInstrumentPrice(props.symbol, price), minMove: props.symbol === 'XAUUSD' ? .001 : props.symbol === 'BTCUSD' ? .1 : props.symbol === 'ADAUSD' || props.symbol === 'DOGEUSD' ? 0.0001 : props.symbol === 'XRPUSD' ? 0.001 : 0.01 } });
     main.current = base;
     tradeMarkers.current = createSeriesMarkers(base, [], { autoScale: false, zOrder: 'top' });
@@ -810,7 +817,10 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.symbol, props.interval, props.chartType, indicatorKey, customScriptKey, props.showVolume, props.showGrid, props.volumeOverlay, props.timezone, props.referenceGold, props.referenceTetherGold, chartSettingsKey, props.theme]);
 
-  useEffect(() => { applyData(); }, [props.candles, indicatorInputsKey, props.customPlots, props.profileData, props.indicatorsHidden]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Tick tape trades arrive asynchronously; a stable key keeps the effect dep
+  // list length constant across renders (trades may be undefined initially).
+  const tradesKey = props.trades ? String(props.trades.length) + ':' + String(props.trades.at(-1)?.time ?? 0) : '';
+  useEffect(() => { applyData(); }, [props.candles, tradesKey, indicatorInputsKey, props.customPlots, props.profileData, props.indicatorsHidden]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { applyStrategyMarkers(); }, [markers]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { redraw(); }, [props.drawings, props.drawingsHidden]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { main.current?.applyOptions({}); redraw(); }, [props.vhatkarResult, props.vhatkarSideways, props.vhatkarTradeZones, props.indicatorsHidden]); // eslint-disable-line react-hooks/exhaustive-deps

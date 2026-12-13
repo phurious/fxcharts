@@ -9,7 +9,9 @@ import {
   intervalChoices,
   intervalLabel as formatIntervalLabel,
   isInterval,
+  isSecondsInterval,
   sourceInterval,
+  timeframeCode,
 } from "@/lib/timeframes";
 import { PROVIDERS } from "@/lib/markets";
 import type { Interval } from "@/lib/types";
@@ -281,11 +283,23 @@ export function WorkspaceApp({
     }).catch(() => {});
     return () => { cancelled = true; };
   }, []);
+  // Tick tape draws from the offline tick archive; other providers render the
+  // equivalent standard chart instead. The active symbol's provider decides —
+  // hoisted above `config` because slots derive from it.
+  const item = instrument(w.symbol);
+  const providerId = item.market?.provider ?? (item.deltaSymbol ? "delta-india" : "kraken");
+  const tickCharts = providerId === 'backtest';
   const config = layoutFromWorkspace(w),
     selectedChart = activeChart(config),
-    slots = visibleCharts(config);
+    slots = visibleCharts(config).map(slot => tickCharts || slot.chartType !== 'ticks' ? slot : { ...slot, chartType: 'candles' as const });
   const strategyRuntime = useMemo(() => new StrategyRuntime(), [user?.id]);
   useEffect(() => () => strategyRuntime.dispose(), [strategyRuntime]);
+  // Persisted layouts may carry chartType 'ticks' from the backtest provider;
+  // adapters without a tick archive render candles instead.
+  useEffect(() => {
+    if (!hydrated || tickCharts || w.chartType !== 'ticks') return;
+    patch({ chartType: 'candles' as Workspace["chartType"] });
+  }, [hydrated, tickCharts, w.chartType, patch]);
   const namedWatchlists=watchlistState(w);
   const watchedSymbols = useMemo(
     () => [
@@ -447,18 +461,19 @@ export function WorkspaceApp({
     }
   }, [replay, replayIndex, visible]);
   const last = visible.at(-1);
-  const item = instrument(w.symbol);
   const liveProvider =
     item.exchange ?? (item.deltaSymbol ? "Delta Exchange India" : "Kraken");
+  const seconds = isSecondsInterval(w.interval, providerId);
   const intervalLabel = formatIntervalLabel(w.interval);
-  const providerId =
-    item.market?.provider ?? (item.deltaSymbol ? "delta-india" : "kraken");
   const providerFrames = Object.fromEntries(
     (
       PROVIDERS.find((provider) => provider.id === providerId)?.timeframes ?? []
     ).map((frame) => [frame, true]),
   );
-  const availableInterval = (value: Interval) => sourceInterval(providerFrames,value);
+  // Adapter archives serve only their exact frames — no fallback aggregation.
+  const availableInterval = (value: Interval) => providerId === 'backtest' || providerId === 'oanda'
+    ? Object.hasOwn(providerFrames, timeframeCode(value)) || seconds && Object.hasOwn(providerFrames, Number(value) + 's') ? value : null
+    : sourceInterval(providerFrames, value, seconds);
   const workerHealthy =
     alerts.worker.heartbeat !== null &&
     Date.now() - alerts.worker.heartbeat < 45000;
@@ -1077,6 +1092,7 @@ export function WorkspaceApp({
                 ).map((frame) => [frame, true]),
               ),
               w.interval,
+              isSecondsInterval(w.interval, target.market.provider),
             )
               ? w.interval
               : (target.market.intervals[0] ?? "60"),
@@ -1574,15 +1590,17 @@ export function WorkspaceApp({
           disabled={!hydrated}
           label="Chart timeframe"
           value={w.interval}
-          choices={intervalChoices(w.interval, customIntervals).map(
+          choices={intervalChoices(w.interval, customIntervals, providerId).map(
             (choice) => ({
               ...choice,
               disabled: !availableInterval(choice.value),
               reason: !availableInterval(choice.value)
-                ? "No compatible source interval on this exchange."
+                ? "No compatible source interval on this provider."
                 : availableInterval(choice.value) === choice.value
                   ? undefined
-                  : "Built from smaller candles on this exchange.",
+                  : seconds
+                    ? "Built from a smaller seconds frame in this archive."
+                    : "Built from smaller candles on this exchange.",
             }),
           )}
           onCustomInterval={() => setDialog("custom-interval")}
@@ -1597,6 +1615,7 @@ export function WorkspaceApp({
           label="Chart type"
           value={w.chartType}
           choices={CHART_TYPE_CHOICES}
+          tickCharts={tickCharts}
           icon={<ChartStyleIcon type={w.chartType} size={21} />}
           onChange={(value) =>
             patch({ chartType: value as Workspace["chartType"] })
@@ -1899,6 +1918,7 @@ export function WorkspaceApp({
               atEnd={replayIndex >= replayCandles.length - 1}
               speed={replaySpeed}
               interval={w.interval}
+              provider={providerId}
               index={replayIndex}
               count={replayCandles.length}
               time={replayCandles[replayIndex]?.time ?? null}
@@ -1925,7 +1945,7 @@ export function WorkspaceApp({
                 setReplaySelecting(false);
                 setDialog("replay-date");
               }}
-              allowedIntervals={intervalChoices(w.interval, customIntervals)
+              allowedIntervals={intervalChoices(w.interval, customIntervals, providerId)
                 .filter((choice) =>
                   availableInterval(choice.value),
                 )
@@ -2527,6 +2547,7 @@ export function WorkspaceApp({
         <SettingsDialog
           workspace={w}
           patch={patch}
+          tickCharts={tickCharts}
           onClose={() => setDialog(null)}
         />
       )}
@@ -2571,7 +2592,7 @@ export function WorkspaceApp({
           onClose={() => setDialog(null)}
         />
       )}
-      {dialog === 'change-interval' && <ChangeIntervalDialog initialValue={intervalSeed} onChange={changeInterval} onClose={() => setDialog(null)} />}
+      {dialog === 'change-interval' && <ChangeIntervalDialog initialValue={intervalSeed} onChange={changeInterval} onClose={() => setDialog(null)} secondsProvider={isSecondsInterval(w.interval, providerId)} />}
       {dialog === 'chart-table' && tableContext && <ChartDataDialog context={tableContext} timezone={w.timezone ?? 'UTC'} onClose={() => setDialog(null)} />}
       {dialog === 'chart-template' && <ChartTemplateDialog onSave={saveChartTemplate} onClose={() => setDialog(null)} />}
       {chartContext && <ChartContextMenu context={chartContext} indicatorCount={selectedChart.indicators.length + (selectedChart.customIndicators?.length ?? 0) + (selectedChart.customStrategies?.length ?? 0) + (selectedChart.showVolume ? 1 : 0)} indicatorsLocked={!!w.indicatorsLocked} drawingsLocked={!!w.drawingsLocked} cursorLocked={cursorLocks[chartContext.chartId]?.symbol === chartContext.symbol} templates={chartTemplates} onAction={contextAction} onClose={() => setChartContext(null)} />}

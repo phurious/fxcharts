@@ -2,6 +2,9 @@ import type { Candle, Interval } from '../lib/types';
 import { intervalMinutes, intervalStart } from '../lib/timeframes';
 import { pineWorkerCall } from './pine-worker';
 
+// Seconds frames (S1-S30) use interval values 1-30 as seconds, not minutes.
+const backtestStep = (interval: Interval) => TF_BY_INTERVAL[interval] ? Number(interval) : intervalMinutes(interval) * 60;
+
 // Historical forex data from D:/pybot/backtest_data — DuckDB candle/indicator
 // files (YYYY-MM-DD_EUR_USD_TF.db) and tick parquet files, served by
 // pine/worker.py in-process (same subprocess as the Pine engine).
@@ -41,6 +44,29 @@ export async function backtestTicks(date: string): Promise<{ time: number; price
   return response.rows.map(row => ({ time: row.t, price: row.p }));
 }
 
+export async function backtestTickDates(): Promise<string[]> {
+  const response = await pineWorkerCall<{ ok: true; dates: string[] }>('bt-tick-dates', {});
+  return response.dates;
+}
+
+// Ticks across a day range: one bt-ticks call per recorded day (the worker
+// serializes Pine requests anyway), deduplicated and capped in [start, end).
+export async function backtestTicksRange(start: number, end: number, maxDays = 8): Promise<{ time: number; price: number }[]> {
+  const dates = (await backtestTickDates()).filter(date => {
+    const day = Date.parse(date + 'T00:00:00Z') / 1000;
+    return day + 86400 > start && day < end;
+  }).slice(-maxDays);
+  if (!dates.length) return [];
+  const rows: { time: number; price: number }[] = [];
+  for (const date of dates) {
+    const ticks = await backtestTicks(date);
+    rows.push(...ticks);
+  }
+  const unique = new Map<number, number>();
+  for (const tick of rows) if (tick.time >= start && tick.time < end) unique.set(tick.time, tick.price);
+  return [...unique.entries()].map(([time, price]) => ({ time, price })).sort((a, b) => a.time - b.time).slice(-100000);
+}
+
 // One day of bars from one db file. start/end are epoch seconds (UTC).
 export async function backtestCandles(interval: Interval, start: number, end: number, columns: string[] = ['OPEN', 'HIGH', 'LOW', 'CLOSE', 'VOLUME'], group = false): Promise<Candle[]> {
   const tf = backtestTf(interval);
@@ -56,7 +82,7 @@ export async function backtestCandles(interval: Interval, start: number, end: nu
     const time = Number(row.t);
     const open = Number(row.OPEN), high = Number(row.HIGH), low = Number(row.LOW), close = Number(row.CLOSE), volume = Number(row.VOLUME ?? 0);
     if (![open, high, low, close].every(Number.isFinite) || close <= 0) continue;
-    candles.push({ time: intervalStart(time, interval), open, high, low, close, volume });
+    candles.push({ time: Math.floor(time / backtestStep(interval)) * backtestStep(interval), open, high, low, close, volume });
   }
   const unique = new Map<number, Candle>();
   for (const candle of candles) unique.set(candle.time, candle);
@@ -70,7 +96,7 @@ export async function backtestCandlesRange(interval: Interval, start: number, en
   const info = await backtestInfo();
   const dates = info.tfs[tf] ?? [];
   if (!dates.length) throw new Error(`No backtest files for EUR_USD ${tf}.`);
-  const step = intervalMinutes(interval) * 60;
+  const step = backtestStep(interval);
   const candles = await backtestCandles(interval, start, end, undefined, true);
   const unique = new Map<number, Candle>();
   for (const candle of candles) unique.set(candle.time, candle);

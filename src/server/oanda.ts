@@ -40,7 +40,8 @@ export async function getOandaCandles(symbol: string, interval: Interval, count 
   const instrument = oandaInstrument(symbol);
   const granularity = GRANULARITY[interval];
   if (!granularity) throw new Error(`Oanda does not support this timeframe (${interval}).`);
-  const query = new URLSearchParams({ instrument, granularity, count: String(Math.min(count, 5000)), price });
+  // v20 puts the instrument in the path; only granularity/count/price are query parameters.
+  const query = new URLSearchParams({ granularity, count: String(Math.min(count, 5000)), price });
   const body = await oandaRequest<CandleResponse>(`/v3/instruments/${instrument}/candles?${query}`);
   const rows = body.candles ?? [];
   const step = intervalMinutes(interval) * 60;
@@ -61,10 +62,12 @@ export async function getOandaCandles(symbol: string, interval: Interval, count 
 
 export async function getOandaQuote(symbol: string): Promise<Quote> {
   const instrument = oandaInstrument(symbol);
-  const body = await oandaRequest<{ prices: { instrument: string; time: string; bids: { price: string }[]; asks: { price: string }[]; status: string }[] }>(`/v3/accounts/${oandaConfig().accountId}/pricing?instruments=${instrument}`);
+  const body = await oandaRequest<{ prices: { instrument: string; time: string; bids: { price: string }[]; asks: { price: string }[]; closeoutBid?: string; closeoutAsk?: string; status: string }[] }>(`/v3/accounts/${oandaConfig().accountId}/pricing?instruments=${instrument}`);
   const price = body.prices?.[0];
-  if (!price || price.status !== 'tradeable') throw new Error(`No Oanda price for ${symbol}.`);
-  const bid = Number(price.bids?.[0]?.price), ask = Number(price.asks?.[0]?.price);
-  if (![bid, ask].every(Number.isFinite)) throw new Error('Invalid Oanda price');
+  if (!price) throw new Error(`No Oanda price for ${symbol}.`);
+  const bid = Number(price.closeoutBid ?? price.bids?.[0]?.price), ask = Number(price.closeoutAsk ?? price.asks?.[0]?.price);
+  // Dormant accounts and off-hours instruments report status non-tradeable but
+  // still carry valid bid/ask — a chart can display those prices.
+  if (![bid, ask].every(Number.isFinite) || bid <= 0 || ask <= 0) throw new Error(`No tradable Oanda price for ${symbol} (${price.status}).`);
   return { symbol, price: (bid + ask) / 2, bid, ask, change: 0, open: (bid + ask) / 2, high: (bid + ask) / 2, low: (bid + ask) / 2, volume: 0 };
 }

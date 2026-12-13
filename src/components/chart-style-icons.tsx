@@ -13,6 +13,7 @@ export function ChartStyleIcon({ type, size = 22 }: { type: string; size?: numbe
     columns: <path d="M2 12h4v10H2zM10 2h4v20h-4zM18 16h4v6h-4z" />,
     'high-low': <path d="M4 3h5v18H4zM15 7h5v14h-5z" />,
     'volume-footprint': <><path d="M5 2v20M2 6h6v12H2zM12 4h11m-11 5h11m-11 5h11m-11 5h11" /></>,
+    ticks: <><path d="M2 19c3 0 4-3 6-6s4-6 7-8 5-3 7-3" /><circle cx="8" cy="12" r="1.8" /><circle cx="14" cy="7" r="1.8" /><circle cx="20" cy="4" r="1.8" /></>,
     tpo: <path d="M2 2h6v20H2zM8 8h6v14H8zM14 12h6v10h-6zM2 8h6m-6 6h18m-18 4h18" />,
     'session-volume-profile': <path d="M2 2h6v20H2zM8 7h11v5H8zM8 12h15v5H8zM8 17h9v5H8z" />,
     'heikin-ashi': <><path d="M6 2v20M17 2v20M3 7h6v12H3zM14 5h6v10h-6z" /></>,

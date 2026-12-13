@@ -15,7 +15,10 @@ import json
 import os
 import re
 import sys
+from datetime import timezone as _dt_timezone
 from pathlib import Path
+
+_UTC = _dt_timezone.utc
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from pine import engine  # noqa: E402
@@ -228,7 +231,9 @@ def _bt_query(params):
                 values = {}
                 for name, value in zip(wanted, record[1:]):
                     values[name] = None if value is None else float(value)
-                rows.append({"t": int(record[0].timestamp()), **values})
+                # DuckDB naive TIMESTAMP columns are UTC stamps; datetime.timestamp()
+                # would interpret them in the host's local zone.
+                rows.append({"t": int(record[0].replace(tzinfo=_UTC).timestamp()), **values})
             if len(rows) >= _MAX_ROWS:
                 break
     finally:
@@ -242,13 +247,14 @@ def _bt_ticks(params):
     if not isinstance(day, str) or not _TICK_RE.fullmatch(day):
         return _err("date (YYYY-MM-DD) required")
     candidates = [
+        BACKTEST_ROOT / "ticks" / f"EUR_USD_{day}.parquet",
         BACKTEST_ROOT / "indicators" / "ticks" / f"EUR_USD_{day}.parquet",
         BACKTEST_ROOT / "indicators" / "marketdata" / "ticks" / f"EUR_USD_{day}.parquet",
         BACKTEST_ROOT / "indicators" / f"EUR_USD_{day}.parquet",
     ]
     path = next((candidate for candidate in candidates if candidate.exists()), None)
     if path is None:
-        for directory in (BACKTEST_ROOT / "indicators" / "ticks", BACKTEST_ROOT / "indicators" / "marketdata" / "ticks", BACKTEST_ROOT / "indicators"):
+        for directory in (BACKTEST_ROOT / "ticks", BACKTEST_ROOT / "indicators" / "ticks", BACKTEST_ROOT / "indicators" / "marketdata" / "ticks", BACKTEST_ROOT / "indicators"):
             matches = sorted(directory.glob(f"*_{day}.parquet"))
             if matches:
                 path = matches[0]
@@ -263,7 +269,7 @@ def _bt_ticks(params):
             f"DESCRIBE SELECT * FROM read_parquet('{path.as_posix()}')"
         ).fetchall()]
         low = [c.lower() for c in columns]
-        ts_col = "timestamp" if "timestamp" in low else columns[0]
+        ts_col = next((c for c in columns if c.lower() in ("timestamp", "time")), columns[0])
         bid_col = next((c for c in columns if c.lower() == "bid"), None)
         ask_col = next((c for c in columns if c.lower() == "ask"), None)
         price_col = bid_col or ask_col or ts_col
@@ -276,13 +282,23 @@ def _bt_ticks(params):
     end = params.get("end")
     rows = []
     for ts, price in data:
-        t = int(ts.timestamp()) if hasattr(ts, "timestamp") else int(float(ts))
+        t = int(ts.replace(tzinfo=_UTC).timestamp()) if hasattr(ts, "timestamp") else int(float(ts))
         if start and t < int(start):
             continue
         if end and t > int(end):
             continue
         rows.append({"t": t, "p": None if price is None else float(price)})
     return {"ok": True, "rows": rows[:_MAX_ROWS], "file": path.name}
+
+
+def _bt_tick_dates(params):
+    dates = []
+    for directory in (BACKTEST_ROOT / "ticks", BACKTEST_ROOT / "indicators" / "ticks", BACKTEST_ROOT / "indicators" / "marketdata" / "ticks", BACKTEST_ROOT / "indicators"):
+        for path in sorted(directory.glob("EUR_USD_*.parquet")):
+            match = _TICK_RE.fullmatch(path.name[len("EUR_USD_"):-len(".parquet")])
+            if match and match.group(0) not in dates:
+                dates.append(match.group(0))
+    return {"ok": True, "dates": sorted(dates)}
 
 
 OPS = {
@@ -294,6 +310,7 @@ OPS = {
     "bt-columns": _bt_columns,
     "bt-query": _bt_query,
     "bt-ticks": _bt_ticks,
+    "bt-tick-dates": _bt_tick_dates,
 }
 
 

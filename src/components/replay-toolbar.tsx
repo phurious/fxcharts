@@ -14,13 +14,13 @@ type Props = {
   speed: number; interval: Interval; index: number; count: number; time: number | null; timezone: 'UTC' | 'Asia/Kolkata';
   onSelectBar: () => void; onPlay: () => void; onStep: () => void; onSpeed: (value: number) => void;
   onInterval: (value: Interval) => void; onPosition: (value: number) => void; onExit: () => void;
-  onSelectDate: () => void; allowedIntervals?: Interval[];
+  onSelectDate: () => void; allowedIntervals?: Interval[]; provider?: string;
 };
 
 export function ReplayToolbar(props: Props) {
   const [showPosition, setShowPosition] = useState(false);
   const disabled = props.busy || props.selecting || props.atEnd;
-  const choices = intervalChoices(props.interval, props.allowedIntervals).filter(interval => !props.allowedIntervals || interval.value === props.interval || props.allowedIntervals.includes(interval.value));
+  const choices = intervalChoices(props.interval, props.allowedIntervals, props.provider).filter(interval => !props.allowedIntervals || interval.value === props.interval || props.allowedIntervals.includes(interval.value));
   return <div className="replay-dock" role="toolbar" aria-label="Bar replay" data-testid="replay-toolbar">
     <div className="replay-dock-main">
       <div className="replay-action-group">

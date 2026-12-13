@@ -1,0 +1,13 @@
+//@version=5
+// @description Example library: all-time high/low helpers (local Charts.Web port).
+library("AllTimeHighLow", true)
+
+// Pure helpers (no internal var) — safe for the current engine subset.
+export hi(float val) =>
+    ta.highest(val, 5000)
+
+export lo(float val) =>
+    ta.lowest(val, 5000)
+
+export mid(float a, float b) =>
+    (a + b) / 2.0

@@ -90,13 +90,13 @@ export const PineEditor = memo(function PineEditor({
 
   const inputControl = (input: CustomScriptInput) => {
     const value = inputs[input.id] ?? input.defval;
-    const attrs = { 'aria-label': input.name, key: input.id };
+    const attrs = { 'aria-label': input.name };
     const change = (next: CustomScriptInputValue) => setInputs(previous => ({ ...previous, [input.id]: next }));
-    if (input.type === 'bool') return <input {...attrs} type="checkbox" checked={value === true} onChange={event => change(event.target.checked)} />;
-    if (input.options || input.type === 'source') return <select {...attrs} value={String(value)} onChange={event => change(['int', 'float'].includes(input.type) ? Number(event.target.value) : event.target.value)}>{(input.options ?? ['open', 'high', 'low', 'close', 'hl2', 'hlc3', 'ohlc4', 'volume']).map(option => <option key={String(option)} value={String(option)}>{String(option)}</option>)}</select>;
-    if (input.type === 'color') return <span className="customScript-color-input"><input {...attrs} type="color" value={String(value).slice(0, 7)} onChange={event => change(event.target.value + (String(value).length === 9 ? String(value).slice(7) : ''))} /></span>;
+    if (input.type === 'bool') return <input key={input.id} {...attrs} type="checkbox" checked={value === true} onChange={event => change(event.target.checked)} />;
+    if (input.options || input.type === 'source') return <select key={input.id} {...attrs} value={String(value)} onChange={event => change(['int', 'float'].includes(input.type) ? Number(event.target.value) : event.target.value)}>{(input.options ?? ['open', 'high', 'low', 'close', 'hl2', 'hlc3', 'ohlc4', 'volume']).map(option => <option key={String(option)} value={String(option)}>{String(option)}</option>)}</select>;
+    if (input.type === 'color') return <span key={input.id} className="customScript-color-input"><input {...attrs} type="color" value={String(value).slice(0, 7)} onChange={event => change(event.target.value + (String(value).length === 9 ? String(value).slice(7) : ''))} /></span>;
     const numeric = ['int', 'float', 'price'].includes(input.type);
-    return <input {...attrs} type={numeric ? 'number' : 'text'} min={input.minval} max={input.maxval} step={input.type === 'int' ? 1 : 'any'} value={String(value)} onChange={event => change(numeric && event.target.value !== '' ? Number(event.target.value) : event.target.value)} />;
+    return <input key={input.id} {...attrs} type={numeric ? 'number' : 'text'} min={input.minval} max={input.maxval} step={input.type === 'int' ? 1 : 'any'} value={String(value)} onChange={event => change(numeric && event.target.value !== '' ? Number(event.target.value) : event.target.value)} />;
   };
 
   return <Modal title="Pine editor" onClose={onClose} wide className="pine-editor">

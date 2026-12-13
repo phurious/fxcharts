@@ -1,7 +1,7 @@
 import type { Candle, ChartType } from './types';
 export const PRICE_CHART_TYPES: ChartType[] = ['renko', 'line-break', 'kagi', 'point-figure', 'range'];
 export const PROFILE_CHART_TYPES: ChartType[] = ['volume-footprint', 'tpo', 'session-volume-profile'];
-export const SUPPORTED_CHART_TYPES: ChartType[] = ['bars', 'candles', 'hollow-candles', 'volume-candles', 'line', 'line-markers', 'step-line', 'area', 'hlc-area', 'baseline', 'columns', 'high-low', 'heikin-ashi', ...PRICE_CHART_TYPES, ...PROFILE_CHART_TYPES];
+export const SUPPORTED_CHART_TYPES: ChartType[] = ['bars', 'candles', 'hollow-candles', 'volume-candles', 'line', 'line-markers', 'step-line', 'area', 'hlc-area', 'baseline', 'columns', 'high-low', 'heikin-ashi', ...PRICE_CHART_TYPES, ...PROFILE_CHART_TYPES, 'ticks'];
 export const CHART_TYPE_CHOICES = [
   { value: 'bars', label: 'Bars', group: 'ohlc' }, { value: 'candles', label: 'Candles', group: 'ohlc' }, { value: 'hollow-candles', label: 'Hollow candles', group: 'ohlc' }, { value: 'volume-candles', label: 'Volume candles', group: 'ohlc' },
   { value: 'line', label: 'Line', group: 'lines' }, { value: 'line-markers', label: 'Line with markers', group: 'lines' }, { value: 'step-line', label: 'Step line', group: 'lines' },
@@ -10,6 +10,10 @@ export const CHART_TYPE_CHOICES = [
   { value: 'volume-footprint', label: 'Volume footprint', group: 'profiles' },
   { value: 'tpo', label: 'Time price opportunity', group: 'profiles' },
   { value: 'session-volume-profile', label: 'Session volume profile', group: 'profiles' },
+  { value: 'ticks', label: 'Tick tape', group: 'ticks' },
+];
+export const TICK_CHART_TYPES: ChartType[] = ['ticks'];
+export const CHART_TYPE_CHOICES_TAIL = [
   { value: 'heikin-ashi', label: 'Heikin Ashi', group: 'transformed' },
   ...[{ value: 'renko', label: 'Renko' }, { value: 'line-break', label: 'Line break' }, { value: 'kagi', label: 'Kagi' }, { value: 'point-figure', label: 'Point & figure' }, { value: 'range', label: 'Range' }].map(item => ({ ...item, group: 'transformed' })),
 ];

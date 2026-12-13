@@ -5,7 +5,7 @@ import { getDeltaCandles, getDeltaQuotes } from './delta-market';
 import { parseMarketKey } from '../lib/markets';
 import { historyMarketKey } from './history-repository';
 import { getOandaCandles, getOandaQuote } from './oanda';
-import { BACKTEST_SYMBOL, backtestCandlesRange } from './backtest';
+import { BACKTEST_SYMBOL, backtestCandles, backtestCandlesRange, backtestInfo } from './backtest';
 
 type CacheEntry = { expiry: number; data: unknown };
 const cache = new Map<string, CacheEntry>();
@@ -36,7 +36,10 @@ export async function getCandles(symbol: string, interval: Interval, mode: FeedM
   }
   if (item.market?.provider === 'backtest') {
     if (mode !== 'live') throw new Error('Exchange-specific markets require live data.');
-    const end = Math.floor(Date.now() / 1000);
+    // The archive ends at its latest recorded day, not at wall-clock now.
+    const info = await backtestInfo();
+    const latest = Object.values(info.tfs).flat().sort().at(-1);
+    const end = latest ? Math.floor(Date.parse(latest + 'T00:00:00Z') / 1000) + 86399 : Math.floor(Date.now() / 1000);
     return backtestCandlesRange(interval, end - Math.min(2000 * 60 * 60, 30 * 86400), end);
   }
   if (item.market) { if (mode !== 'live') throw new Error('Exchange-specific markets require live data.'); const {getExchangeSnapshot}=await import('./exchange-data');return (await getExchangeSnapshot(symbol, interval)).candles; }
@@ -83,10 +86,24 @@ export async function getQuotes(mode: FeedMode, selectedSymbol?: string, watched
   ]);
   const oandaResults = await Promise.allSettled(oandaMarkets.map(async symbol => {
     const parsed = parseMarketKey(symbol)!;
-    const quote = await getOandaQuote(parsed.base + '/' + parsed.quote);
-    return [quote];
+    // Quotes are keyed by the chart's market symbol, so the adapter result is relabeled.
+    return [{ ...await getOandaQuote(parsed.base + '/' + parsed.quote), symbol }];
   }));
-  const quotes = results.flatMap(result => result.status === 'fulfilled' ? result.value : []).concat(oandaResults.flatMap(result => result.status === 'fulfilled' ? result.value : []));
+  const backtestMarkets = [...new Set([...(selectedSymbol ? [selectedSymbol] : []), ...watched])].filter(symbol => parseMarketKey(symbol)?.provider === 'backtest');
+  // The archive has no live feed: a quote built from its latest bars keeps the
+  // selected market and watchlist rows usable while viewing recorded data.
+  const backtestResults = await Promise.allSettled(backtestMarkets.map(async symbol => {
+    const info = await backtestInfo();
+    const latest = Object.values(info.tfs).flat().sort().at(-1);
+    if (!latest) throw new Error('Backtest archive is empty.');
+    const dayStart = Math.floor(Date.parse(latest + 'T00:00:00Z') / 1000);
+    const candles = await backtestCandles('60', dayStart, dayStart + 86399, ['OPEN', 'HIGH', 'LOW', 'CLOSE', 'VOLUME'], true);
+    const last = candles.at(-1);
+    if (!last) throw new Error(`No ${BACKTEST_SYMBOL} bars in the archive for ${latest}.`);
+    const open = candles[0].open;
+    return [{ symbol, price: last.close, open, high: Math.max(...candles.map(candle => candle.high)), low: Math.min(...candles.map(candle => candle.low)), volume: candles.reduce((sum, candle) => sum + candle.volume, 0), change: (last.close / open - 1) * 100 }];
+  }));
+  const quotes = results.flatMap(result => result.status === 'fulfilled' ? result.value : []).concat(oandaResults.flatMap(result => result.status === 'fulfilled' ? result.value : []), backtestResults.flatMap(result => result.status === 'fulfilled' ? result.value : []));
   if (!quotes.length || selectedSymbol && !quotes.some(quote => quote.symbol === selectedSymbol)) {
     const failed = results.find(result => result.status === 'rejected');
     throw new Error(failed?.status === 'rejected' ? String(failed.reason?.message ?? failed.reason) : `No live quote for ${selectedSymbol}`);
