@@ -1,5 +1,6 @@
 import type { Interval, Workspace } from './types';
 import { DEFAULT_VHATKAR } from './vhatkar';
+import { OANDA_PAIRS } from './forex-pairs';
 import { DEFAULT_PROVIDER, parseMarketKey, marketDisplay, providerName, optionContractLabel, type MarketRef } from './markets';
 export type MarketInstrument = { symbol: string; name: string; short: string; pair: string | null; deltaSymbol?: string; color: string; base: number; section?: 'STOCKS' | 'FUTURES'; display?: string; badge?: string; exchange?: string; precision?: number; chartName?: string; venueCode?: string; kind?: string; market?: MarketRef; quoteCurrency?: string };
 
@@ -54,9 +55,14 @@ export function instrument(symbol: string): MarketInstrument {
   if (parsed) {
     const market = marketDetails.get(symbol) ?? parsed;
     const asset = INSTRUMENTS.find(item => item.short === market.base);
-    const name = market.name ?? asset?.name.replace(/ perpetual.*$/i, '') ?? market.base;
-    const kind=market.type==='option'?(market.optionType==='move'?'MOVE':market.optionType==='put'?'Put':'Call')+' option':market.assetClass==='rwa'?'Tokenized stock/ETF · '+(market.type==='swap'?'Perpetual':'Spot'):market.assetClass==='commodity'?'Tokenized commodity · '+(market.type==='swap'?'Perpetual':'Spot'):market.type === 'spot' ? 'Spot · Crypto' : market.type === 'swap' ? 'Perpetual · Crypto' : 'Futures · Crypto';
-    return { symbol, name, short: market.base, pair: null, color: asset?.color ?? '#586474', base: 0, display: marketDisplay(market), exchange: providerName(market.provider), venueCode: market.provider.toUpperCase(), kind, market, quoteCurrency: market.quote, precision: market.pricePrecision, chartName: market.type==='option'?name+' · '+optionContractLabel(market):name + ' / ' + market.quote + (market.type === 'spot' ? '' : market.type === 'swap' ? ' perpetual' : ' future') };
+    const oandaName = market.provider === 'oanda' ? OANDA_PAIRS[market.base + '/' + market.quote] : undefined;
+    const name = market.name ?? (oandaName ? oandaName + ' · Oanda forex' : undefined) ?? asset?.name.replace(/ perpetual.*$/i, '') ?? market.base;
+    const forex = market.provider === 'oanda';
+    const kind=market.type==='option'?(market.optionType==='move'?'MOVE':market.optionType==='put'?'Put':'Call')+' option':market.assetClass==='rwa'?'Tokenized stock/ETF · '+(market.type==='swap'?'Perpetual':'Spot'):market.assetClass==='commodity'?forex?'Spot · Commodity':'Tokenized commodity · '+(market.type==='swap'?'Perpetual':'Spot'):market.type === 'spot' ? forex ? 'Spot · Forex' : 'Spot · Crypto' : market.type === 'swap' ? forex ? 'Perpetual · Forex' : 'Perpetual · Crypto' : forex ? 'Futures · Forex' : 'Futures · Crypto';
+    // Forex names already spell out the pair ("Euro / U.S. Dollar"); appending
+    // the quote currency would duplicate it.
+    const chartName = market.type==='option'?name+' · '+optionContractLabel(market):forex?name:name + ' / ' + market.quote + (market.type === 'spot' ? '' : market.type === 'swap' ? ' perpetual' : ' future');
+    return { symbol, name, short: market.base, pair: null, color: asset?.color ?? '#586474', base: 0, display: marketDisplay(market), exchange: providerName(market.provider), venueCode: market.provider.toUpperCase(), kind, market, quoteCurrency: market.quote, precision: market.pricePrecision, chartName };
   }
   if (!value) throw new Error('Unsupported symbol');
   return value;

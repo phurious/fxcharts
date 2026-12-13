@@ -2197,7 +2197,7 @@ export function SymbolDetails({
       </div>
       <p className="market-open">
         <span className="status-dot green" />
-        {mode === "demo" ? "Sample market snapshot" : marketExpired(i.market) ? 'Expired option contract' : i.market?.type==='option' ? 'Delta option contract' : i.market?.assetClass==='rwa' ? 'Tokenized stock/ETF derivative' : i.market?.assetClass==='commodity' ? 'Tokenized commodity derivative' : 'Live crypto market'}
+        {mode === "demo" ? "Sample market snapshot" : marketExpired(i.market) ? 'Expired option contract' : i.market?.type==='option' ? 'Delta option contract' : i.market?.assetClass==='rwa' ? 'Tokenized stock/ETF derivative' : i.market?.provider==='oanda' ? (i.market?.assetClass==='commodity' ? 'Live metals market' : 'Live forex market') : i.market?.assetClass==='commodity' ? 'Tokenized commodity derivative' : 'Live crypto market'}
       </p>
       <div className="volume-stats">
         <span>

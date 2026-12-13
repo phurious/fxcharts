@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ENABLED_PROVIDERS, PROVIDERS, parseMarketKey, providerName, providerIntervals, marketDisplay, marketExpired, isDeltaProvider, deltaOptionNativeSymbol, type MarketRef } from '../lib/markets';
 import {deltaProductMetadata,type DeltaProduct} from '../lib/delta-products';
+import { OANDA_PAIRS } from '../lib/forex-pairs';
 import type { Candle, Interval, Quote } from '../lib/types';
 import { aggregateCandles, intervalMinutes, sourceInterval, timeframeCode } from '../lib/timeframes';
 type Constructor = new (options: object) => Exchange;
@@ -146,9 +147,7 @@ export function searchExchangeMarkets(query: string, provider: string, type: str
   const backtestHits: MarketRef[] = backtestHit ? [backtestMarket] : [];
   // Oanda forex pairs are served by the polling adapter; expose the major pairs
   // directly instead of loading an exchange catalog.
-  const OANDA_NAMES: Record<string, string> = { 'EUR/USD': 'Euro / U.S. Dollar', 'GBP/USD': 'British Pound / U.S. Dollar', 'USD/JPY': 'U.S. Dollar / Japanese Yen', 'USD/CHF': 'U.S. Dollar / Swiss Franc', 'AUD/USD': 'Australian Dollar / U.S. Dollar', 'USD/CAD': 'U.S. Dollar / Canadian Dollar', 'NZD/USD': 'New Zealand Dollar / U.S. Dollar', 'EUR/GBP': 'Euro / British Pound', 'EUR/JPY': 'Euro / Japanese Yen', 'GBP/JPY': 'British Pound / Japanese Yen', 'XAU/USD': 'Gold / U.S. Dollar', 'XAG/USD': 'Silver / U.S. Dollar' };
-  const OANDA_PAIRS = Object.keys(OANDA_NAMES);
-  const oandaHits: MarketRef[] = provider === 'oanda' || provider === 'all' ? OANDA_PAIRS.filter(pair => !term || ['EUR/USD', 'EURUSD', 'GBPUSD', 'USDJPY', 'USDCHF', 'AUDUSD', 'USDCAD', 'NZDUSD', 'EURGBP', 'EURJPY', 'GBPJPY', 'XAUUSD', 'XAGUSD', 'GOLD', 'SILVER', pair, OANDA_NAMES[pair] ?? ''].some(value => value.toUpperCase().includes(term))).map(pair => ({ key: 'oanda:' + pair, provider: 'oanda', exchangeSymbol: pair, base: pair.split('/')[0], quote: pair.split('/')[1], type: 'spot', intervals: providerIntervals('oanda'), name: OANDA_NAMES[pair] + ' · Oanda forex', assetClass: pair.startsWith('XAU') || pair.startsWith('XAG') ? 'commodity' : undefined }) as MarketRef) : [];
+  const oandaHits: MarketRef[] = provider === 'oanda' || provider === 'all' ? Object.keys(OANDA_PAIRS).filter(pair => !term || ['EURUSD', 'GBPUSD', 'USDJPY', 'USDCHF', 'AUDUSD', 'USDCAD', 'NZDUSD', 'EURGBP', 'EURJPY', 'GBPJPY', 'XAUUSD', 'XAGUSD', 'GOLD', 'SILVER', pair, OANDA_PAIRS[pair] ?? ''].some(value => value.toUpperCase().includes(term))).map(pair => ({ key: 'oanda:' + pair, provider: 'oanda', exchangeSymbol: pair, base: pair.split('/')[0], quote: pair.split('/')[1], type: 'spot', intervals: providerIntervals('oanda'), name: OANDA_PAIRS[pair] + ' · Oanda forex', assetClass: pair.startsWith('XAU') || pair.startsWith('XAG') ? 'commodity' : undefined }) as MarketRef) : [];
   const buckets = targets.map(target => (state.catalogs.get(target.id)?.markets ?? []).filter(market => eligible(market)&&(type === 'all' || type==='rwa'&&['rwa','commodity'].includes(market.assetClass??'') || market.type === type) && (!term || [marketDisplay(market), target.id + ':' + marketDisplay(market),market.name??'',market.nativeId??'', market.base, names[market.base] ?? ''].some(value => value.toUpperCase().includes(term)))).slice(0, 30));
   const markets: MarketRef[] = [];
   for (let index = 0; index < 30 && markets.length < 200; index++) for (const bucket of buckets) if (bucket[index] && markets.length < 200) markets.push(bucket[index]);
