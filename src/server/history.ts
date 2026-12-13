@@ -1,5 +1,5 @@
 import { fetchMarketCandles, resolveExchangeMarket } from './exchange-data';
-import { intervalEnd, intervalStart, shiftInterval, sourceInterval } from '../lib/timeframes';
+import { intervalEnd, intervalMinutes, intervalStart, shiftInterval, sourceInterval } from '../lib/timeframes';
 import { historyMarketKey } from '../lib/history-market';
 import { parseMarketKey } from '../lib/markets';
 import type { Candle, Interval } from '../lib/types';
@@ -12,6 +12,29 @@ export async function getHistoryPage(symbol: string, interval: Interval, before:
     const end = intervalStart(before, interval), start = Math.max(0, shiftInterval(end, interval, -500));
     const candles = await backtestCandles(interval, start, end, ['OPEN', 'HIGH', 'LOW', 'CLOSE', 'VOLUME'], true);
     return { candles, nextBefore: start, source: 'exchange' as const };
+  }
+  if (parsed?.provider === 'oanda') {
+    // The adapter fetches up to 500 bars per call; the exclusive upper bound
+    // (`until`) makes deep pagination deterministic: each page re-queries with
+    // the previous page's oldest bar time until the range is covered or the
+    // source runs dry.
+    const { getOandaCandles } = await import('./oanda');
+    const pair = parsed.base + '/' + parsed.quote;
+    const end = intervalStart(before, interval);
+    const windowSeconds = intervalMinutes(interval) * 60;
+    const start = Math.max(0, end - windowSeconds * 500);
+    let candles: Candle[] = [], cursor = end;
+    for (let page = 0; page < 4 && cursor > start; page++) {
+      const rows = await getOandaCandles(pair, interval, Math.min(500, Math.ceil((cursor - start) / windowSeconds)), 'M', cursor);
+      const older = rows.filter(candle => candle.time >= start && candle.time < cursor);
+      if (!older.length) break;
+      candles = mergeCandles(candles, older);
+      const next = older[0].time;
+      if (next <= cursor) break;
+      cursor = next;
+      if (older.length < 500) break; // source ran dry before the range start
+    }
+    return { candles, nextBefore: Math.max(start, candles[0]?.time ?? start), source: 'exchange' as const };
   }
   const end = intervalStart(before, interval), start = Math.max(0, shiftInterval(end, interval, -500)), key = historyMarketKey(symbol);
   const requestKey = key + '|' + interval + '|' + end;

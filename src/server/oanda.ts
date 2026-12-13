@@ -36,12 +36,15 @@ async function oandaRequest<T>(path: string): Promise<T> {
 
 type CandleResponse = { instrument: string; candles: { time: string; volume: number; bid?: { o: string; h: string; l: string; c: string }; ask?: { o: string; h: string; l: string; c: string }; mid?: { o: string; h: string; l: string; c: string }; complete: boolean }[] };
 
-export async function getOandaCandles(symbol: string, interval: Interval, count = 500, price: 'M' | 'B' | 'A' = 'M'): Promise<Candle[]> {
+export async function getOandaCandles(symbol: string, interval: Interval, count = 500, price: 'M' | 'B' | 'A' = 'M', until?: number): Promise<Candle[]> {
   const instrument = oandaInstrument(symbol);
   const granularity = GRANULARITY[interval];
   if (!granularity) throw new Error(`Oanda does not support this timeframe (${interval}).`);
   // v20 puts the instrument in the path; only granularity/count/price are query parameters.
   const query = new URLSearchParams({ granularity, count: String(Math.min(count, 5000)), price });
+  // v20 pages backwards from "now" unless a cursor is given; the ISO form of
+  // the exclusive upper bound keeps older windows reachable for deep history.
+  if (until) query.set('to', new Date(until * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z'));
   const body = await oandaRequest<CandleResponse>(`/v3/instruments/${instrument}/candles?${query}`);
   const rows = body.candles ?? [];
   const step = intervalMinutes(interval) * 60;
