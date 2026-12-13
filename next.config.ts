@@ -1,6 +1,7 @@
 import type { NextConfig } from 'next';
 
 const config: NextConfig = {
+  output: process.env.NEXT_OUTPUT_STANDALONE ? 'standalone' : undefined,
   distDir: process.env.FIRSTCHARTVIEW_E2E_DIST_DIR ?? '.next',
   poweredByHeader: false,
   devIndicators: false,

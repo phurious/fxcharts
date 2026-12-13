@@ -57,7 +57,7 @@ type Props = {
   volumeOverlay?: boolean; timezone?: 'UTC' | 'Asia/Kolkata'; referenceGold?: boolean; referenceTetherGold?: boolean;
   magnetMode?: 'off' | 'weak' | 'strong'; drawingDefaults?: DrawingStyle;
   onEditDrawing?: (id: string) => void; onError?: (message: string) => void;
-  cursorMode?: CursorMode; snapToIndicators?: boolean; indicatorsHidden?: boolean; positionsHidden?: boolean;
+  cursorMode?: CursorMode; snapToIndicators?: boolean; theme?: 'light' | 'dark'; indicatorsHidden?: boolean; positionsHidden?: boolean;
   chartId?: string; layoutId?: string; drawingSync?: 'symbol' | 'chart';
   valuesOnLongPress?: boolean;
   replaySelecting?: boolean; onReplaySelect?: (time: number) => void;
@@ -68,7 +68,29 @@ type Props = {
   lockedCursorTime?: number | null;
   paperAccount?: PaperAccount;
   vhatkarResult?: VhatkarResult | null; vhatkarSideways?: boolean; vhatkarTradeZones?: boolean;
+  /** Internal: resolved palette mirror for data-effect closures (set in TradingChart). */
+  __palette?: ChartPalette;
 };
+export type ChartTheme = 'light' | 'dark';
+type ChartPalette = {
+  background: string; text: string; grid: string; border: string; separator: string; separatorHover: string;
+  crosshair: string; crosshairLabel: string; up: string; down: string; blue: string;
+  volumeUp: string; volumeDown: string; macdUp: string; macdDown: string;
+  rsiBand: string; macdSignal: string; sma: string; bb: string; rsi: string;
+};
+const LIGHT_PALETTE: ChartPalette = {
+  background: '#ffffff', text: '#131722', grid: '#dce0e5', border: '#e8ebf0', separator: '#e5e7eb', separatorHover: '#c9d5f5',
+  crosshair: '#92979d', crosshairLabel: '#131722', up: '#089981', down: '#f23645', blue: '#2962ff',
+  volumeUp: '#04998166', volumeDown: '#f2364566', macdUp: '#26a69a99', macdDown: '#ef535099',
+  rsiBand: '#b7a9ce', macdSignal: '#e5a529', sma: '#d9a126', bb: '#9970d9', rsi: '#8b5cf6',
+};
+const DARK_PALETTE: ChartPalette = {
+  background: '#131722', text: '#d1d4dc', grid: '#1e222d', border: '#2a2e39', separator: '#2a2e39', separatorHover: '#363a45',
+  crosshair: '#7580a2', crosshairLabel: '#131722', up: '#26a69a', down: '#ef5350', blue: '#2962ff',
+  volumeUp: '#26a69a80', volumeDown: '#ef535080', macdUp: '#26a69a99', macdDown: '#ef535099',
+  rsiBand: '#5d6069', macdSignal: '#e5a529', sma: '#d9a126', bb: '#9970d9', rsi: '#8b5cf6',
+};
+const chartPalette = (theme?: ChartTheme) => theme === 'dark' ? DARK_PALETTE : LIGHT_PALETTE;
 type Projected = { drawing: Drawing; points: { x: number; y: number }[] };
 type SeriesEntry = { series: ISeriesApi<SeriesType>; kind: string };
 const DrawingObject = memo(function DrawingObject({ item, renderer }: {
@@ -90,6 +112,7 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
   const customScriptFills = useRef(new Map<number, CustomScriptFillPrimitive>());
   const latest = useRef(props);
   latest.current = props;
+  latest.current.__palette = chartPalette(props.theme);
   const markers = useMemo(() => props.indicatorsHidden ? [] : strategyMarkers(props.strategyResults ?? [], props.candles), [props.strategyResults, props.candles, props.indicatorsHidden]);
   const latestMarkers = useRef(markers); latestMarkers.current = markers;
   const pending = useRef<Anchor[]>([]);
@@ -194,7 +217,7 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
       const volume = entries.current.find(e => e.kind === 'volume')?.series;
       const last = latest.current.candles.at(-1);
       const lockedTime = latest.current.lockedCursorTime;
-      const pin = lockedTime != null && last ? project({ id: '__cursor', symbol: latest.current.symbol, type: 'vertical', color: '#92979d', points: [{ time: lockedTime, price: last.close }] })?.points[0].x ?? null : null;
+      const pin = lockedTime != null && last ? project({ id: '__cursor', symbol: latest.current.symbol, type: 'vertical', color: chartPalette(latest.current.theme).crosshair, points: [{ time: lockedTime, price: last.close }] })?.points[0].x ?? null : null;
       setLockedCursorX(current => current === pin ? current : pin);
       const y = last && volume && latest.current.volumeOverlay !== false ? volume.priceToCoordinate(last.volume) : null;
       const badge = y !== null && last ? { y, value: last.volume >= 1000000 ? compact(last.volume) : last.volume >= 1000 ? `${(last.volume / 1000).toFixed(last.volume >= 10000 ? 2 : 1)}K` : last.volume.toFixed(0) } : null;
@@ -366,7 +389,7 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
             const kind = latest.current.chartType;
             const ohlc = ['bars', 'candles', 'hollow-candles', 'volume-candles', 'hlc-area', 'high-low', 'heikin-ashi', ...PRICE_CHART_TYPES, ...PROFILE_CHART_TYPES].includes(kind);
             const display = PROFILE_CHART_TYPES.includes(kind) ? latest.current.profileData ?? data : ohlc ? candleDisplayData(data, kind) : data;
-            const values = ohlc ? display.map(c => ({ ...c, time: toChartTime(c.time) })) : kind === 'columns' ? data.map(c => ({ time: toChartTime(c.time), value: c.close, color: c.close >= c.open ? '#089981' : '#f23645' })) : line(close);
+            const values = ohlc ? display.map(c => ({ ...c, time: toChartTime(c.time) })) : kind === 'columns' ? data.map(c => ({ time: toChartTime(c.time), value: c.close, color: c.close >= c.open ? latest.current.__palette!.up : latest.current.__palette!.down })) : line(close);
             if (kind === 'baseline') series.applyOptions({ baseValue: { type: 'price', price: data[0].close } });
             if (container.current) { container.current.dataset.mainSeriesType = series.seriesType(); container.current.dataset.mainSeriesClose = String(display.at(-1)!.close); }
             if(container.current) container.current.dataset.profileCells=String((latest.current.profileData??[]).reduce((sum,c)=>sum+(c.footprint?.length??c.profile?.cells.length??0),0));
@@ -375,11 +398,11 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
             if (!latest.current.indicatorsHidden) for (const script of latest.current.customPlots ?? []) for (const plot of script.result.plots) if (plot.style === 'barcolor' && customScriptPlotVisible(plot)) for (const point of plot.data) if (point.color && point.color !== 'transparent') colors.set(point.time, point.color);
             const last = display.at(-1)!;
             const direction = kind === 'baseline' ? last.close >= data[0].close : kind === 'hollow-candles' ? last.close >= (display.at(-2)?.close ?? last.open) : last.close >= last.open;
-            const color = ohlc ? colors.get(last.time) ?? (direction ? '#089981' : '#f23645') : ['baseline', 'columns'].includes(kind) ? direction ? '#089981' : '#f23645' : '#2962ff';
+            const color = ohlc ? colors.get(last.time) ?? (direction ? latest.current.__palette!.up : latest.current.__palette!.down) : ['baseline', 'columns'].includes(kind) ? direction ? latest.current.__palette!.up : latest.current.__palette!.down : latest.current.__palette!.blue;
             lastPriceLabel.current = { time: data.at(-1)!.sourceTime ?? data.at(-1)!.time, price: last.close, color };
             series.setData([...values.map(point => { const color = colors.get(marketTimestamp(Number(point.time), latest.current.timezone)); return color ? { ...point, color, wickColor: color, borderColor: color } : point; }), ...future]); break;
           }
-          case 'volume': series.setData(data.map(c => ({ time: toChartTime(c.time), value: c.volume, color: c.close >= c.open ? '#04998166' : '#f2364566' }))); break;
+          case 'volume': series.setData(data.map(c => ({ time: toChartTime(c.time), value: c.volume, color: c.close >= c.open ? latest.current.__palette!.volumeUp : latest.current.__palette!.volumeDown }))); break;
           case 'SMA': series.setData(line(sma(close, inputs.SMA.period))); break;
           case 'EMA': series.setData(line(ema(close, inputs.EMA.period))); break;
           case 'bb-middle': series.setData(line(bb!.middle)); break;
@@ -388,7 +411,7 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
           case 'RSI': series.setData(line(rsi(close, inputs.RSI.period))); break;
           case 'macd-line': series.setData(line(m!.line)); break;
           case 'macd-signal': series.setData(line(m!.signal)); break;
-          case 'macd-histogram': series.setData(m!.histogram.map(p => ({ ...p, time: toChartTime(p.time), color: p.value >= 0 ? '#26a69a99' : '#ef535099' }))); break;
+          case 'macd-histogram': series.setData(m!.histogram.map(p => ({ ...p, time: toChartTime(p.time), color: p.value >= 0 ? latest.current.__palette!.macdUp : latest.current.__palette!.macdDown }))); break;
           default: {
             for (const script of latest.current.customPlots ?? []) {
               const plot = script.result.plots.find(plot => kind === 'customScript/' + script.instanceId + '/' + plot.id);
@@ -481,7 +504,8 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
 
   const indicatorKey = props.indicators.join(',');
   const preservedView = useRef<{ context: string; range: import('lightweight-charts').LogicalRange | null } | null>(null);
-  const viewContext = JSON.stringify([props.symbol, props.interval, props.chartType, indicatorKey, props.showVolume, props.showGrid, props.volumeOverlay, props.timezone, props.referenceGold, props.referenceTetherGold, props.chartStyleSettings]);
+  const viewContext = JSON.stringify([props.symbol, props.interval, props.chartType, indicatorKey, props.showVolume, props.showGrid, props.volumeOverlay, props.timezone, props.referenceGold, props.referenceTetherGold, props.chartStyleSettings, props.theme]);
+  const palette = chartPalette(props.theme);
   const indicatorInputsKey = JSON.stringify(props.indicatorSettings ?? {});
   const chartSettingsKey = JSON.stringify(props.chartStyleSettings ?? {});
   const customScriptKey = JSON.stringify((props.customPlots ?? []).map(script => [script.instanceId, script.result.overlay, script.result.plots.map(plot => [plot.id, plot.style, plot.color, plot.width, plot.display, plot.forceOverlay, plot.histbase, plot.trackprice, plot.lineStyle])]));
@@ -497,24 +521,24 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
     vhatkarProjectionKey.current = null;
     const api = createChart(container.current, {
       autoSize: true,
-      layout: { background: { type: ColorType.Solid, color: '#ffffff' }, textColor: '#131722', fontFamily: '-apple-system, system-ui, "Trebuchet MS", Roboto, Ubuntu, sans-serif', fontSize: 13, attributionLogo: false, panes: { separatorColor: '#e5e7eb', separatorHoverColor: '#c9d5f5', enableResize: true } },
-      grid: { vertLines: { color: '#dce0e5', style: LineStyle.SparseDotted, visible: props.showGrid }, horzLines: { color: '#dce0e5', style: LineStyle.SparseDotted, visible: props.showGrid } },
-      rightPriceScale: { borderColor: '#e8ebf0', minimumWidth: 76, scaleMargins: { top: 0.10, bottom: 0.08 } },
-      timeScale: { borderColor: '#e8ebf0', timeVisible: props.interval !== '1440', secondsVisible: false, rightOffset: 6, barSpacing: 7, minBarSpacing: 1, tickMarkMaxCharacterLength: 5, ...(props.interval !== '1440' ? { tickMarkFormatter: (time: unknown, type: number) => typeof time === 'number' ? type <= 2 ? new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric' }).format(new Date(labelTime(time) * 1000)) : chartTime(labelTime(time), 'UTC') : '' } : {}) },
+      layout: { background: { type: ColorType.Solid, color: palette.background }, textColor: palette.text, fontFamily: '-apple-system, system-ui, "Trebuchet MS", Roboto, Ubuntu, sans-serif', fontSize: 13, attributionLogo: false, panes: { separatorColor: palette.separator, separatorHoverColor: palette.separatorHover, enableResize: true } },
+      grid: { vertLines: { color: palette.grid, style: LineStyle.SparseDotted, visible: props.showGrid }, horzLines: { color: palette.grid, style: LineStyle.SparseDotted, visible: props.showGrid } },
+      rightPriceScale: { borderColor: palette.border, minimumWidth: 76, scaleMargins: { top: 0.10, bottom: 0.08 } },
+      timeScale: { borderColor: palette.border, timeVisible: props.interval !== '1440', secondsVisible: false, rightOffset: 6, barSpacing: 7, minBarSpacing: 1, tickMarkMaxCharacterLength: 5, ...(props.interval !== '1440' ? { tickMarkFormatter: (time: unknown, type: number) => typeof time === 'number' ? type <= 2 ? new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric' }).format(new Date(labelTime(time) * 1000)) : chartTime(labelTime(time), 'UTC') : '' } : {}) },
       localization: { timeFormatter: (time: unknown) => typeof time === 'number' ? chartTime(labelTime(time), 'UTC', true) : '' },
-      crosshair: { mode: CrosshairMode.Normal, vertLine: { color: '#92979d', style: LineStyle.Dashed, labelBackgroundColor: '#131722' }, horzLine: { color: '#92979d', style: LineStyle.Dashed, labelBackgroundColor: '#131722' } },
+      crosshair: { mode: CrosshairMode.Normal, vertLine: { color: palette.crosshair, style: LineStyle.Dashed, labelBackgroundColor: palette.crosshairLabel }, horzLine: { color: palette.crosshair, style: LineStyle.Dashed, labelBackgroundColor: palette.crosshairLabel } },
     });
     chart.current = api;
     const base = ['kagi', 'point-figure', ...PROFILE_CHART_TYPES].includes(props.chartType)
       ? api.addCustomSeries(new AdvancedChartSeries(props.chartType as 'kagi'|'point-figure'|'volume-footprint'|'tpo'|'session-volume-profile'))
       : ['volume-candles', 'hlc-area', 'high-low'].includes(props.chartType)
       ? api.addCustomSeries(new OhlcCustomSeries(props.chartType as 'volume-candles' | 'hlc-area' | 'high-low'))
-      : props.chartType === 'bars' ? api.addSeries(BarSeries, { upColor: '#089981', downColor: '#f23645', thinBars: true })
-      : ['candles', 'hollow-candles', 'heikin-ashi', 'renko', 'line-break', 'range'].includes(props.chartType) ? api.addSeries(CandlestickSeries, { upColor: '#089981', downColor: '#f23645', borderVisible: props.chartType === 'hollow-candles', wickUpColor: '#089981', wickDownColor: '#f23645', priceLineStyle: LineStyle.SparseDotted })
-      : props.chartType === 'columns' ? api.addSeries(HistogramSeries, { color: '#2962ff' })
-      : props.chartType === 'baseline' ? api.addSeries(BaselineSeries, { baseValue: { type: 'price', price: props.candles[0]?.close ?? 0 }, topLineColor: '#089981', bottomLineColor: '#f23645', topFillColor1: '#08998133', topFillColor2: '#08998108', bottomFillColor1: '#f2364508', bottomFillColor2: '#f2364533' })
-      : props.chartType === 'area' ? api.addSeries(AreaSeries, { lineColor: '#2962ff', topColor: '#2962ff38', bottomColor: '#2962ff02', lineWidth: 2 })
-      : api.addSeries(LineSeries, { color: '#2962ff', lineWidth: 2, pointMarkersVisible: props.chartType === 'line-markers', pointMarkersRadius: 3, lineType: props.chartType === 'step-line' ? LineType.WithSteps : LineType.Simple });
+      : props.chartType === 'bars' ? api.addSeries(BarSeries, { upColor: palette.up, downColor: palette.down, thinBars: true })
+      : ['candles', 'hollow-candles', 'heikin-ashi', 'renko', 'line-break', 'range'].includes(props.chartType) ? api.addSeries(CandlestickSeries, { upColor: palette.up, downColor: palette.down, borderVisible: props.chartType === 'hollow-candles', wickUpColor: palette.up, wickDownColor: palette.down, priceLineStyle: LineStyle.SparseDotted })
+      : props.chartType === 'columns' ? api.addSeries(HistogramSeries, { color: palette.blue })
+      : props.chartType === 'baseline' ? api.addSeries(BaselineSeries, { baseValue: { type: 'price', price: props.candles[0]?.close ?? 0 }, topLineColor: palette.up, bottomLineColor: palette.down, topFillColor1: palette.up + '33', topFillColor2: palette.up + '08', bottomFillColor1: palette.down + '08', bottomFillColor2: palette.down + '33' })
+      : props.chartType === 'area' ? api.addSeries(AreaSeries, { lineColor: palette.blue, topColor: palette.blue + '38', bottomColor: palette.blue + '02', lineWidth: 2 })
+      : api.addSeries(LineSeries, { color: palette.blue, lineWidth: 2, pointMarkersVisible: props.chartType === 'line-markers', pointMarkersRadius: 3, lineType: props.chartType === 'step-line' ? LineType.WithSteps : LineType.Simple });
     base.applyOptions({ priceFormat: { type: 'custom', formatter: (price: number) => formatInstrumentPrice(props.symbol, price), minMove: props.symbol === 'XAUUSD' ? .001 : props.symbol === 'BTCUSD' ? .1 : props.symbol === 'ADAUSD' || props.symbol === 'DOGEUSD' ? 0.0001 : props.symbol === 'XRPUSD' ? 0.001 : 0.01 } });
     main.current = base;
     tradeMarkers.current = createSeriesMarkers(base, [], { autoScale: false, zOrder: 'top' });
@@ -541,18 +565,18 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
       entries.current.push({ series: volume as ISeriesApi<SeriesType>, kind: 'volume' });
     }
     for (const indicator of props.indicators) {
-      if (indicator === 'SMA') addLine('SMA', '#d9a126');
-      if (indicator === 'EMA') addLine('EMA', '#2962ff');
-      if (indicator === 'BB') { addLine('bb-middle', '#9970d9', 0, true); addLine('bb-upper', '#9970d9'); addLine('bb-lower', '#9970d9'); }
+      if (indicator === 'SMA') addLine('SMA', palette.sma);
+      if (indicator === 'EMA') addLine('EMA', palette.blue);
+      if (indicator === 'BB') { addLine('bb-middle', palette.bb, 0, true); addLine('bb-upper', palette.bb); addLine('bb-lower', palette.bb); }
       if (indicator === 'RSI') {
-        const series = addLine('RSI', '#8b5cf6', pane++);
-        series.createPriceLine({ price: 70, color: '#b7a9ce', lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false });
-        series.createPriceLine({ price: 30, color: '#b7a9ce', lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false });
+        const series = addLine('RSI', palette.rsi, pane++);
+        series.createPriceLine({ price: 70, color: palette.rsiBand, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false });
+        series.createPriceLine({ price: 30, color: palette.rsiBand, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false });
       }
       if (indicator === 'MACD') {
         const histogram = api.addSeries(HistogramSeries, { priceLineVisible: false, lastValueVisible: false }, pane);
         entries.current.push({ series: histogram as ISeriesApi<SeriesType>, kind: 'macd-histogram' });
-        addLine('macd-line', '#2962ff', pane); addLine('macd-signal', '#e5a529', pane++);
+        addLine('macd-line', palette.blue, pane); addLine('macd-signal', palette.macdSignal, pane++);
       }
     }
     customScriptAnchors.current.clear();
@@ -784,7 +808,7 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
     };
     // Engine lifetime is controlled by chart configuration, not by changing data/callbacks.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.symbol, props.interval, props.chartType, indicatorKey, customScriptKey, props.showVolume, props.showGrid, props.volumeOverlay, props.timezone, props.referenceGold, props.referenceTetherGold, chartSettingsKey]);
+  }, [props.symbol, props.interval, props.chartType, indicatorKey, customScriptKey, props.showVolume, props.showGrid, props.volumeOverlay, props.timezone, props.referenceGold, props.referenceTetherGold, chartSettingsKey, props.theme]);
 
   useEffect(() => { applyData(); }, [props.candles, indicatorInputsKey, props.customPlots, props.profileData, props.indicatorsHidden]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { applyStrategyMarkers(); }, [markers]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -795,8 +819,9 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
     const series = main.current, lines: IPriceLine[] = [], account = props.paperAccount;
     if (series && account && !props.positionsHidden) {
       const holding = account.holdings[props.symbol];
-      if (holding) lines.push(series.createPriceLine({ price: holding.average, color: '#2962ff', lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: `Paper position · ${holding.quantity}` }));
-      for (const order of account.orders.filter(o => o.symbol === props.symbol).slice(0, 3)) lines.push(series.createPriceLine({ price: order.price, color: order.side === 'buy' ? '#049981' : '#f23645', lineWidth: 1, lineStyle: LineStyle.Dotted, axisLabelVisible: true, title: `Paper ${order.side.toUpperCase()} · ${order.quantity}` }));
+      const pal = chartPalette(latest.current.theme);
+      if (holding) lines.push(series.createPriceLine({ price: holding.average, color: pal.blue, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: `Paper position · ${holding.quantity}` }));
+      for (const order of account.orders.filter(o => o.symbol === props.symbol).slice(0, 3)) lines.push(series.createPriceLine({ price: order.price, color: order.side === 'buy' ? pal.up : pal.down, lineWidth: 1, lineStyle: LineStyle.Dotted, axisLabelVisible: true, title: `Paper ${order.side.toUpperCase()} · ${order.quantity}` }));
     }
     if (container.current?.parentElement) container.current.parentElement.dataset.paperOverlays = String(lines.length);
     return () => { if (main.current === series) for (const line of lines) series?.removePriceLine(line); };
@@ -998,9 +1023,9 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
   return <div className={`chart-canvas ${props.tool !== 'cursor' ? 'drawing-active' : ''} ${props.replaySelecting ? 'replay-selecting' : ''} cursor-${props.cursorMode ?? 'cross'}`} data-testid="chart" data-strategy-marker-count={markers.length} data-strategy-markers={JSON.stringify(markers.map(marker => ({ id: marker.id, strategyId: marker.strategyId, kind: marker.kind, time: marker.fillTime, chartTime: Number(marker.time) })))} data-cursor-mode={props.cursorMode ?? 'cross'} data-replay-selecting={!!props.replaySelecting} aria-label={`${props.symbol} interactive price chart`} onContextMenu={event => { if (!props.onContextMenu) return; event.preventDefault(); const x = event.clientX, y = event.clientY; requestAnimationFrame(() => requestAnimationFrame(() => { if (!container.current) return; const point = contextPoint(x, y); latest.current.onContextMenu?.({ x, y, time: point?.time ?? null, price: point?.price ?? null }); })); }}>
     <div ref={container} className="chart-engine" data-chart-type={props.chartType} data-last-source-time={props.candles.at(-1)?.sourceEndTime ?? props.candles.at(-1)?.sourceTime ?? props.candles.at(-1)?.time} data-candle-count={props.candles.length} data-first-candle-time={props.candles[0]?.time} />
     <span ref={countdownText} className="sr-only" role="timer" aria-label="Time left in current candle" aria-live="off" />
-    {props.lockedCursorTime != null && lockedCursorX !== null && <svg className="locked-cursor-overlay" data-testid="locked-chart-cursor" data-time={props.lockedCursorTime} width={size.width} height={size.mainHeight}><line x1={lockedCursorX} x2={lockedCursorX} y1={0} y2={size.mainHeight} stroke="#92979d" strokeDasharray="4 4" /></svg>}
+    {props.lockedCursorTime != null && lockedCursorX !== null && <svg className="locked-cursor-overlay" data-testid="locked-chart-cursor" data-time={props.lockedCursorTime} width={size.width} height={size.mainHeight}><line x1={lockedCursorX} x2={lockedCursorX} y1={0} y2={size.mainHeight} stroke={chartPalette(props.theme).crosshair} strokeDasharray="4 4" /></svg>}
     {!props.indicatorsHidden && <CustomScriptDrawingOverlay svgRef={customScriptSvg} drawings={customScriptDrawings} width={size.outerWidth} height={size.height} />}
-    {props.vhatkarResult && vhatkarProjection && !props.indicatorsHidden && <svg ref={indicatorSvg} className="indicator-overlay" width={size.outerWidth} height={size.height} viewBox={`0 0 ${size.outerWidth} ${size.height}`} aria-label="Vhatkar calculated levels"><defs><clipPath id={`${clipId}-indicator`}><rect width={size.width} height={size.mainHeight} /></clipPath></defs><g clipPath={`url(#${clipId}-indicator)`}><VhatkarOverlay result={props.vhatkarResult} projection={vhatkarProjection} sideways={!!props.vhatkarSideways} tradeZones={!!props.vhatkarTradeZones} symbol={props.symbol} /></g></svg>}
+    {props.vhatkarResult && vhatkarProjection && !props.indicatorsHidden && <svg ref={indicatorSvg} className="indicator-overlay" width={size.outerWidth} height={size.height} viewBox={`0 0 ${size.outerWidth} ${size.height}`} aria-label="Vhatkar calculated levels"><defs><clipPath id={`${clipId}-indicator`}><rect width={size.width} height={size.mainHeight} /></clipPath></defs><g clipPath={`url(#${clipId}-indicator)`}><VhatkarOverlay result={props.vhatkarResult} projection={vhatkarProjection} sideways={!!props.vhatkarSideways} tradeZones={!!props.vhatkarTradeZones} symbol={props.symbol} dark={props.theme === 'dark'} /></g></svg>}
     <svg ref={svg} className="drawing-overlay" width={size.outerWidth} height={size.height} viewBox={`0 0 ${size.outerWidth} ${size.height}`} aria-label="Chart drawings">
       <defs><clipPath id={clipId}><rect width={size.width} height={size.mainHeight} /></clipPath></defs>
       <g clipPath={`url(#${clipId})`}>{projected.map(item => <DrawingObject key={item.drawing.id} item={item} renderer={renderer} selected={props.selected === item.drawing.id} editable={props.tool === 'cursor' && !props.drawingsLocked && !item.drawing.locked} eraser={props.cursorMode === 'eraser'} replaySelecting={!!props.replaySelecting} width={size.width} height={size.mainHeight} candles={props.candles} interval={props.interval} />)}{ghost && renderShape(ghost, true)}{temporaryShape && renderShape(temporaryShape, true)}{props.tool !== 'cursor' && pending.current.map((point, i) => { const p = project({ id: 'anchor', type: 'trend', points: [point], color: '#2962ff', symbol: props.symbol })?.points[0]; return p ? <circle key={i} data-preview-anchor cx={p.x} cy={p.y} r={4} fill="white" stroke="#2962ff" style={{ pointerEvents: 'none' }} /> : null; })}{props.tool !== 'cursor' && cursorPoint && <path data-drawing-cursor data-x={cursorPoint.x} data-y={cursorPoint.y} d={`M0,${cursorPoint.y}H${size.width}M${cursorPoint.x},0V${size.mainHeight}`} stroke="#92979d" strokeDasharray="4 4" strokeWidth={1} style={{ pointerEvents: 'none' }} />}</g>

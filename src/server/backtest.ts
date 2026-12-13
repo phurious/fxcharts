@@ -27,6 +27,7 @@ export function backtestTf(interval: Interval): string {
 }
 
 export async function backtestInfo(): Promise<InfoResponse> {
+  const _t = Date.now();
   return await pineWorkerCall<InfoResponse>('bt-info', { symbol: 'EUR_USD' });
 }
 
@@ -41,11 +42,11 @@ export async function backtestTicks(date: string): Promise<{ time: number; price
 }
 
 // One day of bars from one db file. start/end are epoch seconds (UTC).
-export async function backtestCandles(interval: Interval, start: number, end: number, columns: string[] = ['OPEN', 'HIGH', 'LOW', 'CLOSE', 'VOLUME']): Promise<Candle[]> {
+export async function backtestCandles(interval: Interval, start: number, end: number, columns: string[] = ['OPEN', 'HIGH', 'LOW', 'CLOSE', 'VOLUME'], group = false): Promise<Candle[]> {
   const tf = backtestTf(interval);
   // Worker filters db files by date prefix (YYYY-MM-DD); start/end are file-day bounds.
   const response = await pineWorkerCall<QueryResponse>('bt-query', {
-    tf, columns,
+    tf, columns, group,
     start: new Date(start * 1000).toISOString().slice(0, 10),
     end: new Date(end * 1000).toISOString().slice(0, 10),
   });
@@ -62,28 +63,19 @@ export async function backtestCandles(interval: Interval, start: number, end: nu
   return [...unique.values()].sort((a, b) => a.time - b.time);
 }
 
-// Multi-day stitching: query day-by-day to keep worker memory bounded.
+// Multi-day range: one bt-query — the worker attaches every db file whose date
+// prefix falls in the window and concatenates rows in ascending time order.
 export async function backtestCandlesRange(interval: Interval, start: number, end: number, maxDays = 30): Promise<Candle[]> {
   const tf = backtestTf(interval);
   const info = await backtestInfo();
   const dates = info.tfs[tf] ?? [];
   if (!dates.length) throw new Error(`No backtest files for EUR_USD ${tf}.`);
-  // Only query days that actually have a file; date range may span weekends.
-  const available = new Set(dates);
   const step = intervalMinutes(interval) * 60;
-  const collected: Candle[] = [];
-  let cursor = start;
-  while (cursor < end && collected.length < 2000) {
-    const dayEnd = Math.min(end, cursor + 86400);
-    const dayStart = cursor;
-    cursor = dayEnd;
-    // db files hold a UTC calendar day of data; skip days with no file.
-    for (let day = Math.floor(dayStart / 86400); day < Math.ceil(dayEnd / 86400); day++) {
-      if (!available.has(new Date(day * 86400 * 1000).toISOString().slice(0, 10))) continue;
-      const chunk = await backtestCandles(interval, Math.max(dayStart, day * 86400), Math.min(dayEnd, (day + 1) * 86400));
-      collected.push(...chunk);
-      if (collected.length >= 2000) break;
-    }
-  }
-  return collected.slice(0, 2000).filter((candle, index) => index === 0 || candle.time - collected[index - 1].time === step);
+  const candles = await backtestCandles(interval, start, end, undefined, true);
+  const unique = new Map<number, Candle>();
+  for (const candle of candles) unique.set(candle.time, candle);
+  const collected = [...unique.values()].sort((a, b) => a.time - b.time);
+  // Keep the most recent `maxDays` worth of bars (rows arrive ascending).
+  const capped = collected.slice(-2000);
+  return capped.filter((candle, index) => index === 0 || candle.time - capped[index - 1].time === step);
 }

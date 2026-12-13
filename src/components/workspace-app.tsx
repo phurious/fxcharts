@@ -177,6 +177,7 @@ import {
 } from "./chart-controls";
 import { MarketDataDialog } from "./market-data-dialog";
 import { ReplayToolbar } from "./replay-toolbar";
+import { PineEditor } from "./pine-editor";
 import { parseCustomScriptDocuments, parseCustomScriptInstances, runCustomScript } from "@/lib/customScript";
 import type { CustomScriptDocument } from "@/lib/types";
 import { OPAQUE_CUSTOM_SCRIPT_SOURCE, type PublicationDetail } from "@/lib/publications";
@@ -260,6 +261,11 @@ export function WorkspaceApp({
     (value: Workspace, preserveHistory = false) => hydrateStored(liveWorkspace(value), preserveHistory),
     [hydrateStored],
   );
+  const theme = w.theme === 'dark' ? 'dark' : 'light';
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    return () => { delete document.documentElement.dataset.theme; };
+  }, [theme]);
   const drawingBaseline = useRef<Workspace['drawings']>([]);
   const restoreBootstrap = useRef<Workspace | null>(null);
   const guestRestoreSource = useRef<'browser' | 'default'>('default');
@@ -1821,6 +1827,7 @@ export function WorkspaceApp({
                 magnetMode={w.drawingMagnetMode}
                 cursorMode={w.cursorMode}
                 snapToIndicators={w.snapToIndicators}
+                theme={w.theme}
                 indicatorsHidden={w.indicatorsHidden}
                 indicatorsLocked={w.indicatorsLocked}
                 valuesOnLongPress={w.valuesOnLongPress}
@@ -2414,18 +2421,48 @@ export function WorkspaceApp({
           }
         />
       )}
+      {customScriptOpen && (
+        <PineEditor
+          document={editingCustomScriptId ? (w.customScripts ?? []).find(script => script.id === editingCustomScriptId) ?? null : null}
+          onSave={document => {
+            const current = useWorkspace.getState().workspace;
+            patch({ customScripts: parseCustomScriptDocuments([document, ...(current.customScripts ?? []).filter(item => item.id !== document.id)]) });
+          }}
+          onApply={async (source, name, inputs) => {
+            const initial = useWorkspace.getState().workspace;
+            if ((initial.customIndicators ?? []).length >= 5) { notify('Add up to 5 CustomScript indicators per chart.'); return; }
+            const chartId = layoutFromWorkspace(initial).activeChartId;
+            try {
+              await runCustomScript(source, visible, initial.symbol, initial.interval, inputs);
+            } catch (cause) {
+              notify(cause instanceof Error ? cause.message : 'Could not run script.');
+              return;
+            }
+            const current = useWorkspace.getState().workspace;
+            if (layoutFromWorkspace(current).activeChartId !== chartId || current.symbol !== initial.symbol) { notify('Chart changed during compilation. Try again.'); return; }
+            const document = { id: crypto.randomUUID(), name, source, updatedAt: Date.now() };
+            patch({
+              customScripts: parseCustomScriptDocuments([document, ...(current.customScripts ?? []).filter(item => item.name !== document.name || item.source !== document.source)]),
+              customIndicators: parseCustomScriptInstances([...(current.customIndicators ?? []), { id: crypto.randomUUID(), scriptId: document.id, name: document.name, source: document.source, inputs }]),
+            });
+            notify(`Added ${name} to the chart.`);
+          }}
+          onClose={() => { setCustomScriptOpen(false); setEditingCustomScriptId(null); }}
+        />
+      )}
       {dialog === "indicators" && (
         <IndicatorDialog
           initialCategory={indicatorCategory}
           selectedStrategySources={(w.customStrategies ?? []).map(strategy => strategy.source)}
           onAddStrategy={addLibraryStrategy}
           onViewStrategy={document => { setDialog(null); setPublishedView(null); setEditingCustomScriptId(null); setCustomScriptOpen(true); requestAnimationFrame(() => setEditingCustomScriptId(document.id)); }}
+          onNewScript={() => { setDialog(null); setPublishedView(null); setEditingCustomScriptId(null); setCustomScriptOpen(true); }}
           selected={w.indicators}
           settings={w.indicatorSettings}
           onSettings={(indicatorSettings) => patch({ indicatorSettings })}
           locked={!!w.indicatorsLocked}
           onToggle={toggleIndicator}
-          customScripts={pineBuiltins}
+          customScripts={[...(w.customScripts ?? []), ...pineBuiltins.filter(builtin => !(w.customScripts ?? []).some(saved => saved.name === builtin.name))]}
           selectedCustomScript={(w.customIndicators ?? []).map(
             (instance) => instance.scriptId,
           )}

@@ -51,6 +51,11 @@ def _compile(params):
     return {"ok": True, "compiled": result}
 
 
+def _compile_meta_op(params):
+    """compile_meta wrapped for the request/response protocol (ok flag)."""
+    return {"ok": True, "compiled": _compile_meta(params)}
+
+
 def _compile_meta(params):
     """Best-effort compile metadata (plots schema + inputs) for the mapper."""
     try:
@@ -64,7 +69,7 @@ def _compile_meta(params):
             return {}
         compiled = engine.get_compiled(source)
         if not compiled.get("ok"):
-            return {}
+            return {"errors": compiled.get("errors", [])}
         return {
             "plots": compiled.get("plots", []),
             "inputsSchema": compiled.get("inputsSchema", []),
@@ -152,13 +157,24 @@ def _bt_columns(params):
     return {"ok": True, "columns": cols}
 
 
+_BT_BUCKET = {
+    "S1": "1 second", "S5": "5 seconds", "S15": "15 seconds", "S30": "30 seconds",
+    "M1": "1 minute", "M2": "2 minutes", "M3": "3 minutes", "M4": "4 minutes", "M5": "5 minutes",
+    "M10": "10 minutes", "M15": "15 minutes", "M30": "30 minutes",
+    "H1": "1 hour", "H4": "4 hours", "D1": "1 day",
+}
+
+
 def _bt_query(params):
     tf = params.get("tf")
     columns = params.get("columns")
     start = params.get("start")
     end = params.get("end")
+    group = params.get("group") is True
     if not tf:
         return _err("tf required")
+    if group and tf not in _BT_BUCKET:
+        return _err(f"unknown timeframe {tf}")
     if not isinstance(columns, list) or not columns:
         return _err("columns required")
     if duckdb is None:
@@ -192,11 +208,18 @@ def _bt_query(params):
         wanted = [c for c, real in zip(wanted, resolved) if real is not None]
         if not wanted:
             return {"ok": True, "rows": [], "truncated": False, "columns": [], "skipped": skipped}
-        select = ", ".join(f'"{c}"' for c in wanted)
+        if group:
+            bucket = _BT_BUCKET[tf]
+            aggregates = {"OPEN": "first", "HIGH": "max", "LOW": "min", "CLOSE": "last", "VOLUME": "sum", "SPREAD": "avg", "bid": "avg", "ask": "avg"}
+            select = ", ".join(f'{aggregates.get(c.lower(), "last")}("{c}") AS "{c}"' for c in wanted)
+        else:
+            select = ", ".join(f'"{c}"' for c in wanted)
         for path in days:
             con.execute(f"ATTACH '{path.as_posix()}' AS db (READ_ONLY)")
             try:
                 data = con.execute(
+                    f'SELECT time_bucket(INTERVAL \'{bucket}\', time) AS tb, {select} FROM db.main.indicators GROUP BY tb ORDER BY tb'
+                    if group else
                     f'SELECT time, {select} FROM db.main.indicators ORDER BY time'
                 ).fetchall()
             finally:
@@ -265,6 +288,7 @@ def _bt_ticks(params):
 OPS = {
     "builtins": _builtins,
     "compile": _compile,
+    "compile_meta": _compile_meta_op,
     "run": _run,
     "bt-info": _bt_info,
     "bt-columns": _bt_columns,

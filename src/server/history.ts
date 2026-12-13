@@ -10,7 +10,7 @@ export async function getHistoryPage(symbol: string, interval: Interval, before:
   const parsed = parseMarketKey(symbol);
   if (parsed?.provider === 'backtest') {
     const end = intervalStart(before, interval), start = Math.max(0, shiftInterval(end, interval, -500));
-    const candles = await backtestCandles(interval, start, end, ['OPEN', 'HIGH', 'LOW', 'CLOSE', 'VOLUME']);
+    const candles = await backtestCandles(interval, start, end, ['OPEN', 'HIGH', 'LOW', 'CLOSE', 'VOLUME'], true);
     return { candles, nextBefore: start, source: 'exchange' as const };
   }
   const end = intervalStart(before, interval), start = Math.max(0, shiftInterval(end, interval, -500)), key = historyMarketKey(symbol);

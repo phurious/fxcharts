@@ -65,4 +65,5 @@ export type Workspace = {
   drawingDefaults?: DrawingStyle; drawingMagnetMode?: 'off' | 'weak' | 'strong';
   cursorMode?: CursorMode; snapToIndicators?: boolean; indicatorsHidden?: boolean; positionsHidden?: boolean; drawingSync?: 'symbol' | 'chart';
   indicatorsLocked?: boolean; removeLockedDrawings?: boolean; valuesOnLongPress?: boolean; favoriteDrawingTools?: DrawingType[];
+  theme?: 'light' | 'dark';
 };

@@ -1,0 +1,17 @@
+services:
+  fxcharts:
+    image: fxcharts:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "8086:3000"
+    environment:
+      - FXCHARTS_PINE_PYTHON=/usr/local/python-engine/bin/python3
+      - FXCHARTS_BACKTEST_ROOT=/data/backtest_data
+      - FXCHARTS_OANDA_TOKEN=${FXCHARTS_OANDA_TOKEN}
+      - FXCHARTS_OANDA_ACCOUNT_ID=${FXCHARTS_OANDA_ACCOUNT_ID}
+      - FXCHARTS_OANDA_ENV=${FXCHARTS_OANDA_ENV:-practice}
+    volumes:
+      - /home/gwong/pybot/backtest_data:/data/backtest_data:ro
