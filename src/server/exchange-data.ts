@@ -1,4 +1,4 @@
-import ccxt, { type Exchange, type Market, type Ticker } from 'ccxt';
+import ccxt, { type Dict, type Exchange, type Market, type Ticker } from 'ccxt';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ENABLED_PROVIDERS, PROVIDERS, parseMarketKey, providerName, providerIntervals, marketDisplay, marketExpired, isDeltaProvider, deltaOptionNativeSymbol, type MarketRef } from '../lib/markets';
@@ -21,6 +21,15 @@ export function createExchange(id: string): Exchange {
   const Class = library.pro[actual] ?? library[actual];
   if (!Class) throw new Error('Unknown exchange provider.');
   const exchange = new Class({ enableRateLimit: true, timeout: 10000, maxRetriesOnFailure: 0, ...(id === 'delta-india' ? { urls: { api: { public: 'https://api.india.delta.exchange', private: 'https://api.india.delta.exchange' } } } : {}) });
+  // Restricted regions block api.binance.com; the data mirror serves the same
+  // public market data (candles, tickers, exchangeInfo) without geo checks.
+  if (id === 'binance' && process.env.FXCHARTS_BINANCE_MIRROR !== 'off') {
+    exchange.urls!.api = { ...exchange.urls!.api, public: 'https://data-api.binance.vision/api/v3', webPublic: 'https://data-api.binance.vision/public/portal' } as Dict;
+    exchange.urls!.www = 'https://data-api.binance.vision';
+    // Futures/option market discovery calls fapi/dapi/eapi, which stay
+    // geo-blocked on the mirror network; spot data is the chart source.
+    (exchange.options as Dict).fetchMarkets = { types: ['spot'], loadAllOptions: false };
+  }
   // Public market discovery must not request optional authenticated currency endpoints.
   exchange.has.fetchCurrencies = false;
   // Delta India rejects the 7d/2w/30d resolutions advertised by CCXT.

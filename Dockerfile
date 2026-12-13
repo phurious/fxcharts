@@ -26,7 +26,7 @@ WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
 RUN useradd -m app
 COPY --from=builder /app/.next/standalone ./
-COPY --from=builder /app/.next/static ./_next/static
+COPY --from=builder /app/.next/static ./.next/static
 COPY --from=builder /app/public ./public
 COPY --from=pine /usr/local /usr/local/python-engine
 COPY --from=pine /app/pine ./pine
