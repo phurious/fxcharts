@@ -1,0 +1,7 @@
+//@version=5
+indicator("Efficiency Ratio (Kaufman ER)")
+length = input.int(10, "Length", minval=2)
+src = input.source(close, "Source")
+plot(ta.pybot_er(src, length), "ER", color=color.blue)
+h1 = hline(0.3, "Chop", color=color.gray)
+h2 = hline(0.6, "Trend", color=color.gray)

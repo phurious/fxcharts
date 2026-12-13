@@ -1,0 +1,3 @@
+//@version=5
+indicator("On Balance Volume (OBV)")
+plot(ta.cum(math.sign(ta.change(close)) * volume), "OBV", color=color.orange)

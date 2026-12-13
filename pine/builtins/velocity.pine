@@ -1,0 +1,7 @@
+//@version=5
+indicator("Velocity")
+lookback = input.int(6, "Lookback", minval=1)
+emaLength = input.int(9, "EMA Length", minval=1)
+src = input.source(close, "Source")
+plot(ta.velocity(src, lookback, emaLength), "Velocity", color=color.blue)
+h1 = hline(0, "Zero", color=color.gray)

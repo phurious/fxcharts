@@ -1,0 +1,8 @@
+//@version=5
+indicator("Relative Volatility Index")
+period = input.int(5, "StdDev Period", minval=2)
+src = input.source(close, "Source")
+plot(ta.pybot_rvi(src, period), "RVI", color=color.blue)
+h1 = hline(50, "Mid", color=color.gray)
+h2 = hline(70, "Overbought", color=color.gray)
+h3 = hline(30, "Oversold", color=color.gray)

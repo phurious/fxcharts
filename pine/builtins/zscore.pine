@@ -1,0 +1,8 @@
+//@version=5
+indicator("Z-Score")
+length = input.int(20, "Length", minval=1)
+src = input.source(close, "Source")
+plot(ta.zscore(src, length), "Z-Score", color=color.blue)
+h1 = hline(0, "Zero", color=color.gray)
+hline(2, "Upper", color=color.gray)
+hline(-2, "Lower", color=color.gray)

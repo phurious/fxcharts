@@ -1,0 +1,9 @@
+//@version=5
+indicator("Fast Velocity / Acceleration")
+lookback = input.int(3, "Lookback", minval=1)
+emaLength = input.int(7, "EMA Length", minval=1)
+src = input.source(close, "Source")
+[velocity, acceleration] = ta.pybot_velocity_acceleration(src, lookback, emaLength)
+plot(velocity, "Velocity", color=color.blue)
+plot(acceleration, "Acceleration", color=color.orange)
+h0 = hline(0, "Zero", color=color.gray)

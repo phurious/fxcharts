@@ -1,0 +1,6 @@
+//@version=5
+indicator("Zero-Lag Hurst")
+window = input.int(20, "Window", minval=5)
+src = input.source(close, "Source")
+plot(ta.zl_hurst(src, window), "ZL-Hurst", color=color.blue)
+h1 = hline(0.5, "Random Walk", color=color.gray)

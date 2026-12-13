@@ -1,0 +1,6 @@
+//@version=5
+indicator("Zero-Lag Volatility Ratio")
+atrLen = input.int(14, "ATR Length", minval=1)
+maLen = input.int(40, "MA Length", minval=1)
+plot(ta.zl_vol_ratio(atrLen, maLen), "ZL Vol Ratio", color=color.blue)
+h1 = hline(1, "Baseline", color=color.gray)

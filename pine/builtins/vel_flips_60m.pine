@@ -1,0 +1,7 @@
+//@version=5
+indicator("Velocity Flip Count")
+lookback = input.int(6, "Lookback", minval=1)
+emaLength = input.int(9, "EMA Length", minval=1)
+window = input.int(60, "Window", minval=1)
+src = input.source(close, "Source")
+plot(ta.vel_flips_60m(src, lookback, emaLength, window), "Vel Flips", color=color.blue)

@@ -1,0 +1,8 @@
+//@version=5
+indicator("CCI")
+length = input.int(20, "Length", minval=1)
+src = input.source(hlc3, "Source")
+plot(ta.cci(src, length), "CCI", color=color.teal)
+hline(0, "Zero", color=color.gray)
+hline(100, "Upper", color=color.gray)
+hline(-100, "Lower", color=color.gray)

@@ -1,0 +1,7 @@
+//@version=5
+indicator("Elder Force Index")
+fast = input.int(2, "Fast Period", minval=1)
+slow = input.int(13, "Slow Period", minval=1)
+plot(ta.pybot_force_index(close, volume, fast), "EFI 2", color=color.blue)
+plot(ta.pybot_force_index(close, volume, slow), "EFI 13", color=color.orange)
+h0 = hline(0, "Zero", color=color.gray)

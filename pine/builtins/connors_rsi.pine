@@ -1,0 +1,10 @@
+//@version=5
+indicator("Connors RSI")
+rsiLen = input.int(3, "RSI Length", minval=1)
+streakLen = input.int(2, "Streak Length", minval=1)
+rankLen = input.int(100, "Rank Length", minval=1)
+src = input.source(close, "Source")
+plot(ta.connors_rsi(src, rsiLen, streakLen, rankLen), "Connors RSI", color=color.blue)
+h1 = hline(70, "Overbought", color=color.gray)
+h2 = hline(30, "Oversold", color=color.gray)
+fill(h1, h2, color=color.new(color.purple, 90))

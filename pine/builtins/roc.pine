@@ -1,0 +1,6 @@
+//@version=5
+indicator("Rate of Change")
+length = input.int(9, "Length", minval=1)
+src = input.source(close, "Source")
+plot(ta.roc(src, length), "ROC", color=color.blue)
+h1 = hline(0, "Zero", color=color.gray)

@@ -1,0 +1,17 @@
+//@version=5
+indicator("Price Divergence", overlay=true)
+// Bar-level proxy of FxUnifiedEngine vol_price_divergence_*:
+//   deltaPositive ≈ buyVol > sellVol via close location in range
+//   priceUp = close > close[1]
+//   bear = priceUp and not deltaPositive
+//   bull = not priceUp and deltaPositive
+// Markers: FA asterisk ( / uf069), green bull / red bear, 20px above bar.
+rng = high - low
+buyVol = rng > 0 ? volume * (close - low) / rng : volume * 0.5
+sellVol = rng > 0 ? volume * (high - close) / rng : volume * 0.5
+deltaPositive = buyVol > sellVol
+priceUp = close > close[1]
+bear = priceUp and not deltaPositive
+bull = not priceUp and deltaPositive
+plotchar(bear, title="Bear", char="", color=color.red, location=location.abovebar, size=size.normal)
+plotchar(bull, title="Bull", char="", color=color.green, location=location.abovebar, size=size.normal)

@@ -1,0 +1,7 @@
+//@version=5
+indicator("Ehlers Roofing Filter")
+hpLen = input.int(48, "High Pass Period", minval=2)
+lpLen = input.int(10, "Low Pass Period", minval=2)
+src = input.source(close, "Source")
+plot(ta.roof(src, hpLen, lpLen), "Roof", color=color.blue)
+h0 = hline(0, "Zero", color=color.gray)

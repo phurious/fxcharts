@@ -1,0 +1,7 @@
+//@version=5
+indicator("Hurst Exponent")
+window = input.int(40, "Window", minval=10)
+maxLag = input.int(20, "Max Lag", minval=2)
+src = input.source(close, "Source")
+plot(ta.hurst(src, window, maxLag), "Hurst", color=color.blue)
+h1 = hline(0.5, "Random Walk", color=color.gray)

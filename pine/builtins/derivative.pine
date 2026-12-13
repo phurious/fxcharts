@@ -1,0 +1,9 @@
+//@version=5
+indicator("Derivative Oscillator")
+rsiLen = input.int(30, "RSI Length", minval=1)
+ema1 = input.int(10, "EMA1", minval=1)
+ema2 = input.int(4, "EMA2", minval=1)
+smaLen = input.int(8, "SMA Length", minval=1)
+src = input.source(close, "Source")
+plot(ta.derivative(src, rsiLen, ema1, ema2, smaLen), "Derivative", color=color.blue)
+h1 = hline(0, "Zero", color=color.gray)

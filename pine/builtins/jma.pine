@@ -1,0 +1,32 @@
+//@version=5
+indicator("Jurik Moving Average", overlay=true)
+len = input.int(7, "Period", minval=2)
+phase = input.float(50, "Phase", minval=-100, maxval=100)
+power = input.float(2, "Power", minval=0)
+src = input.source(close, "Source")
+
+// Jurik MA — everget canonical recursion
+beta  = 0.45 * (len - 1) / (0.45 * (len - 1) + 2)
+alpha = math.pow(beta, power)
+ph    = phase < -100 ? 0.5 : phase > 100 ? 2.5 : phase / 100.0 + 1.5
+
+var float ma1 = na
+var float det0 = na
+var float ma2 = na
+var float det1 = na
+var float jma = na
+
+if na(jma[1])
+    ma1 := src
+    det0 := 0.0
+    ma2 := src
+    det1 := 0.0
+    jma := src
+else
+    ma1 := (1 - alpha) * src + alpha * nz(ma1[1])
+    det0 := (src - ma1) * (1 - beta) + beta * nz(det0[1])
+    ma2 := ma1 + ph * det0
+    det1 := (ma2 - nz(jma[1])) * math.pow(1 - alpha, 2) + alpha * alpha * nz(det1[1])
+    jma := nz(jma[1]) + det1
+
+plot(jma, "JMA", color=color.teal, linewidth=2)

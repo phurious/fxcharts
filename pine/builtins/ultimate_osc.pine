@@ -1,0 +1,15 @@
+//@version=5
+indicator("Ultimate Oscillator")
+cycle1 = input.int(7, "Cycle 1", minval=1)
+cycle2 = input.int(14, "Cycle 2", minval=1)
+cycle3 = input.int(28, "Cycle 3", minval=1)
+bp = close - math.min(low, close[1])
+tr = math.max(math.max(high - low, math.abs(high - close[1])), math.abs(low - close[1]))
+avg1 = math.sum(bp, cycle1) / math.sum(tr, cycle1)
+avg2 = math.sum(bp, cycle2) / math.sum(tr, cycle2)
+avg3 = math.sum(bp, cycle3) / math.sum(tr, cycle3)
+ult = (4 * avg1 + 2 * avg2 + avg3) / 7 * 100
+plot(ult, "Ultimate", color=color.purple)
+h1 = hline(70, "Overbought", color=color.gray)
+h2 = hline(30, "Oversold", color=color.gray)
+fill(h1, h2, color=color.new(color.purple, 90))

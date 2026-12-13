@@ -1,0 +1,11 @@
+//@version=5
+indicator("MACD 4/9")
+fast = input.int(4, "Fast Length", minval=1)
+slow = input.int(9, "Slow Length", minval=1)
+sig = input.int(4, "Signal Length", minval=1)
+src = input.source(close, "Source")
+[macdLine, signalLine, histLine] = ta.macd_4_9(src, fast, slow, sig)
+plot(macdLine, "MACD", color=color.blue)
+plot(signalLine, "Signal", color=color.orange)
+plot(histLine, "Histogram", style=plot.style_histogram, color=histLine >= 0 ? color.green : color.red)
+hline(0, "Zero", color=color.gray)

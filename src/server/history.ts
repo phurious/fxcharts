@@ -1,10 +1,18 @@
 import { fetchMarketCandles, resolveExchangeMarket } from './exchange-data';
 import { intervalEnd, intervalStart, shiftInterval, sourceInterval } from '../lib/timeframes';
 import { historyMarketKey } from '../lib/history-market';
+import { parseMarketKey } from '../lib/markets';
 import type { Candle, Interval } from '../lib/types';
 import { mergeCandles, type HistoryPage } from '../lib/history';
+import { backtestCandles } from './backtest';
 const pending = new Map<string, Promise<HistoryPage>>();
 export async function getHistoryPage(symbol: string, interval: Interval, before: number): Promise<HistoryPage> {
+  const parsed = parseMarketKey(symbol);
+  if (parsed?.provider === 'backtest') {
+    const end = intervalStart(before, interval), start = Math.max(0, shiftInterval(end, interval, -500));
+    const candles = await backtestCandles(interval, start, end, ['OPEN', 'HIGH', 'LOW', 'CLOSE', 'VOLUME']);
+    return { candles, nextBefore: start, source: 'exchange' as const };
+  }
   const end = intervalStart(before, interval), start = Math.max(0, shiftInterval(end, interval, -500)), key = historyMarketKey(symbol);
   const requestKey = key + '|' + interval + '|' + end;
   if (pending.has(requestKey)) return pending.get(requestKey)!;

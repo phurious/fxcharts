@@ -1,0 +1,10 @@
+//@version=5
+indicator("Zero-Lag Fisher")
+length = input.int(9, "Length", minval=1)
+src = input.source(close, "Source")
+[fisherLine, trigger] = ta.zl_fisher(src, length)
+plot(fisherLine, "ZL-Fisher", color=color.blue)
+plot(trigger, "Trigger", color=color.orange)
+hline(0, "Zero", color=color.gray)
+hline(1.5, "Upper", color=color.gray)
+hline(-1.5, "Lower", color=color.gray)

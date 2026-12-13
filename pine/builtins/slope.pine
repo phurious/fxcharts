@@ -1,0 +1,6 @@
+//@version=5
+indicator("Slope")
+length = input.int(3, "Length", minval=1)
+src = input.source(close, "Source")
+plot(ta.slope(src, length), "Slope", color=color.blue)
+h1 = hline(0, "Zero", color=color.gray)

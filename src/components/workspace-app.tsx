@@ -178,6 +178,7 @@ import {
 import { MarketDataDialog } from "./market-data-dialog";
 import { ReplayToolbar } from "./replay-toolbar";
 import { parseCustomScriptDocuments, parseCustomScriptInstances, runCustomScript } from "@/lib/customScript";
+import type { CustomScriptDocument } from "@/lib/types";
 import { OPAQUE_CUSTOM_SCRIPT_SOURCE, type PublicationDetail } from "@/lib/publications";
 
 type Dialog =
@@ -265,6 +266,15 @@ export function WorkspaceApp({
   const [cloudRestored, setCloudRestored] = useState(false);
   const [restoreRevision, setRestoreRevision] = useState(0);
   const [restoreError, setRestoreError] = useState<string | null>(null);
+  const [pineBuiltins, setPineBuiltins] = useState<CustomScriptDocument[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/pine/builtins').then(response => response.ok ? response.json() : null).then((items?: { name: string; title?: string }[] | null) => {
+      if (cancelled || !Array.isArray(items)) return;
+      setPineBuiltins(items.map(item => ({ id: item.name, name: item.title || item.name, source: item.name, updatedAt: 0 })));
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
   const config = layoutFromWorkspace(w),
     selectedChart = activeChart(config),
     slots = visibleCharts(config);
@@ -2415,7 +2425,7 @@ export function WorkspaceApp({
           onSettings={(indicatorSettings) => patch({ indicatorSettings })}
           locked={!!w.indicatorsLocked}
           onToggle={toggleIndicator}
-          customScripts={[]}
+          customScripts={pineBuiltins}
           selectedCustomScript={(w.customIndicators ?? []).map(
             (instance) => instance.scriptId,
           )}

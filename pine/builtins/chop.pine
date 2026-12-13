@@ -1,0 +1,9 @@
+//@version=5
+indicator("Choppiness Index")
+period = input.int(9, "Period", minval=2)
+ssPeriod = input.int(10, "SuperSmoother Cutoff", minval=2)
+ci = ta.pybot_chop(high, low, close, period)
+plot(ci, "CI", color=color.blue)
+plot(ta.pybot_supersmoother(ci, ssPeriod), "CI smoothed", color=color.orange)
+h1 = hline(38.2, "Trending", color=color.gray)
+h2 = hline(61.8, "Choppy", color=color.gray)

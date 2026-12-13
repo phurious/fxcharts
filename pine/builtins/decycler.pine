@@ -1,0 +1,16 @@
+//@version=5
+indicator("Ehlers Simple Decycler", overlay=true)
+
+src = input.source(close, "Source")
+length = input.int(60, "Cutoff Period", minval=10)
+
+dcl = ta.decycler(src, length)
+trendUp = dcl > nz(dcl[1])
+plotColor = trendUp ? color.teal : color.maroon
+plot(dcl, "Decycler", color=plotColor, linewidth=2)
+
+bandMult = input.float(0.5, "Band Width %", step=0.1) / 100.0
+upperBand = dcl * (1.0 + bandMult)
+lowerBand = dcl * (1.0 - bandMult)
+plot(upperBand, "Upper Band", color=color.new(color.gray, 60))
+plot(lowerBand, "Lower Band", color=color.new(color.gray, 60))

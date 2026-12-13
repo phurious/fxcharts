@@ -1,0 +1,12 @@
+//@version=5
+indicator("HMA-RSI")
+length = input.int(14, "Length", minval=1)
+smooth = input.int(9, "Smooth", minval=1)
+src = input.source(close, "Source")
+[hrsi, signal] = ta.hma_rsi(src, length, smooth)
+plot(hrsi, "HMA-RSI", color=color.blue)
+plot(signal, "Signal", color=color.orange)
+hline(50, "Midline", color=color.gray)
+h1 = hline(70, "Overbought", color=color.gray)
+h2 = hline(30, "Oversold", color=color.gray)
+fill(h1, h2, color=color.new(color.purple, 90))

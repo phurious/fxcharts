@@ -1,0 +1,8 @@
+//@version=5
+indicator("Detrended Price Oscillator (DPO)")
+length = input.int(21, "Length", minval=1)
+src = input.source(close, "Source")
+lookback = math.floor(length / 2) + 1
+dpo = src - ta.sma(src, length)[lookback - 1]
+plot(dpo, "DPO", color=color.blue)
+hline(0, "Zero", color=color.gray)

@@ -1,0 +1,6 @@
+//@version=5
+indicator("SuperTrend", overlay=true)
+factor = input.float(3.0, "Factor", minval=0.01)
+atrLen = input.int(10, "ATR Length", minval=1)
+[st, dir] = ta.supertrend(factor, atrLen)
+plot(st, "SuperTrend", color=dir < 0 ? color.green : color.red)

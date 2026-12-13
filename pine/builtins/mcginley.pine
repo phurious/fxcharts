@@ -1,0 +1,6 @@
+//@version=5
+indicator("McGinley Dynamic", overlay=true)
+length = input.int(14, "Length", minval=1)
+k = input.float(0.6, "K", minval=0.01)
+src = input.source(ohlc4, "Source")
+plot(ta.mcginley(src, length, k), "McGinley", color=color.yellow)

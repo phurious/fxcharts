@@ -1,0 +1,6 @@
+//@version=5
+indicator("MFE Decay Velocity (Short)")
+length = input.int(10, "Length", minval=1)
+src = input.source(close, "Source")
+plot(ta.mfe_decay_vel_short(src, length), "MFE Decay Vel Short", color=color.blue)
+h1 = hline(0, "Zero", color=color.gray)

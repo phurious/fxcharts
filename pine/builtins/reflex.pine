@@ -1,0 +1,9 @@
+//@version=5
+indicator("Reflex / Trendflex")
+length = input.int(20, "Length", minval=2)
+src = input.source(close, "Source")
+plot(ta.pybot_reflex(src, length), "Reflex", color=color.blue)
+plot(ta.pybot_trendflex(src, length), "Trendflex", color=color.orange)
+h0 = hline(0, "Zero", color=color.gray)
+h1 = hline(1, "High", color=color.gray)
+h2 = hline(-1, "Low", color=color.gray)

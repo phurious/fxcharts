@@ -1,0 +1,12 @@
+//@version=5
+indicator("Apex Cadence (exhaustion)")
+lookback = input.int(6, "ZL Velocity Lookback", minval=1)
+emaLength = input.int(9, "ZL EMA Length", minval=1)
+atrLen = input.int(14, "ATR Length", minval=1)
+erLen = input.int(10, "ER Length", minval=2)
+[zlVel, zlAcc] = ta.pybot_zl_velocity_acceleration(close, lookback, emaLength)
+er = ta.pybot_er(close, erLen)
+atrV = ta.atr(atrLen)
+plot(ta.pybot_apex_cadence(open, high, low, close, er, zlVel, zlAcc, atrV, 1), "Short-side cadence", color=color.red)
+plot(ta.pybot_apex_cadence(open, high, low, close, er, zlVel, zlAcc, atrV, -1), "Long-side cadence", color=color.green)
+h1 = hline(0.6, "Exhaustion", color=color.gray)

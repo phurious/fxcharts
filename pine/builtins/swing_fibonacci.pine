@@ -1,0 +1,7 @@
+//@version=5
+indicator("Swing Fibonacci Levels", overlay=true)
+[fib382, fib500, fib618, fib786] = ta.pybot_swing_fibonacci(high, low, close)
+plot(fib382, "Fib 38.2", color=color.new(color.blue, 40))
+plot(fib500, "Fib 50.0", color=color.new(color.orange, 40))
+plot(fib618, "Fib 61.8", color=color.new(color.red, 40))
+plot(fib786, "Fib 78.6", color=color.new(color.green, 40))

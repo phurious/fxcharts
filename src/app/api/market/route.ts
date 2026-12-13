@@ -24,7 +24,9 @@ export async function GET(request: Request) {
     if (watched.length > (quotesOnly ? 64 : 32) || watched.some(value => !isSupportedSymbol(value))) throw new Error('Invalid watchlist selection.');
     if (quotesOnly) return Response.json({ quotes: await getQuotes('live', undefined, watched), mode: 'live', fetchedAt: Date.now() }, { headers: browserDataHeaders(DATA_CACHE_SECONDS.market) });
 
-    const exchangeKey = parseMarketKey(symbol) ? symbol : !['1', '5', '15', '60', '240', '1440'].includes(interval) ? historyMarketKey(symbol) : null;
+    const providerId = parseMarketKey(symbol)?.provider;
+    const adapterMarket = providerId === 'oanda' || providerId === 'backtest';
+    const exchangeKey = !adapterMarket && parseMarketKey(symbol) ? symbol : !['1', '5', '15', '60', '240', '1440'].includes(interval) ? historyMarketKey(symbol) : null;
     const snapshot = exchangeKey ? await (await import('@/server/exchange-data')).getExchangeSnapshot(exchangeKey, interval as Interval, candlesOnly ? { fast: true } : undefined) : null;
     const candles = snapshot ? snapshot.candles : await getCandles(symbol, interval as Interval, 'live');
     if (!candles.length && snapshot?.market.type !== 'option') throw new Error('No exchange candles are available for this market and timeframe.');

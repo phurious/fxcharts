@@ -1,0 +1,7 @@
+//@version=5
+indicator("HMA Differential")
+lenX = input.int(4, "Length X", minval=1)
+lenY = input.int(9, "Length Y", minval=1)
+src = input.source(close, "Source")
+plot(ta.hma_diff(src, lenX, lenY), "HMA Diff", color=color.blue)
+h1 = hline(0, "Zero", color=color.gray)

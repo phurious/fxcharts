@@ -1,0 +1,10 @@
+//@version=5
+indicator("RSI")
+length = input.int(14, "Length", minval=1)
+src = input.source(close, "Source")
+r = ta.rsi(src, length)
+plot(r, "RSI", color=color.purple)
+hline(50, "Midline", color=color.gray)
+h1 = hline(70, "Overbought", color=color.gray)
+h2 = hline(30, "Oversold", color=color.gray)
+fill(h1, h2, color=color.new(color.purple, 90))

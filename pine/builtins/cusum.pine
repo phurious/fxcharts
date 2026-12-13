@@ -1,0 +1,11 @@
+//@version=5
+indicator("CUSUM Breakout (Ehlers)")
+lam = input.float(0.97, "Lambda", minval=0.5, maxval=0.99)
+deltaK = input.float(0.5, "Delta K", minval=0.0)
+hK = input.float(4.0, "H K", minval=1.0)
+[upFlag, dnFlag, upMag, dnMag] = ta.pybot_cusum(close, lam, deltaK, hK)
+plot(upMag, "Up magnitude", color=color.green)
+plot(dnMag, "Down magnitude", color=color.red)
+plot(upFlag, "Up break", color=color.new(color.green, 60))
+plot(dnFlag, "Down break", color=color.new(color.red, 60))
+h1 = hline(1.0, "Threshold", color=color.gray)

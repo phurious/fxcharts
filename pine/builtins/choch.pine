@@ -1,0 +1,9 @@
+//@version=5
+indicator("Change of Character", overlay=true)
+[swingHigh, swingLow, chochBull, chochBear] = ta.pybot_choch(high, low, close)
+plot(swingHigh, "Swing high", color=color.red)
+plot(swingLow, "Swing low", color=color.green)
+// 0/1 event flags are unit-less; anchor each break at the breaking bar's
+// close so the whole indicator lives on the price pane.
+plot(chochBull == 1 ? close : na, "Bull CHoCH", color=color.new(color.green, 20), style=plot.style_circles)
+plot(chochBear == 1 ? close : na, "Bear CHoCH", color=color.new(color.red, 20), style=plot.style_circles)

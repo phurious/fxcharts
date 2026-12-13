@@ -1,0 +1,8 @@
+//@version=5
+indicator("Awesome Oscillator (AO)")
+fastLen = input.int(5, "Fast Length", minval=1)
+slowLen = input.int(34, "Slow Length", minval=1)
+midpoint = (high + low) / 2
+ao = ta.sma(midpoint, fastLen) - ta.sma(midpoint, slowLen)
+plot(ao, "AO", style=plot.style_histogram, color=ao >= 0 ? color.green : color.red)
+hline(0, "Zero", color=color.gray)

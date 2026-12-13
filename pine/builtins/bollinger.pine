@@ -1,0 +1,13 @@
+//@version=5
+indicator("Bollinger Bands", overlay=true)
+length = input.int(20, "Length", minval=1)
+mult = input.float(2.0, "StdDev", minval=0.001, maxval=50)
+src = input.source(close, "Source")
+basis = ta.sma(src, length)
+dev = mult * ta.stdev(src, length)
+upper = basis + dev
+lower = basis - dev
+plot(basis, "Basis", color=color.orange)
+p1 = plot(upper, "Upper", color=color.blue)
+p2 = plot(lower, "Lower", color=color.blue)
+fill(p1, p2, color=color.new(color.blue, 95), title="Background")

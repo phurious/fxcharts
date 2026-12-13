@@ -1,0 +1,7 @@
+//@version=5
+indicator("Heikin-Ashi Trend", overlay=true)
+[haOpen, haClose, haTrend] = ta.pybot_heikin_ashi(open, high, low, close)
+// HA values are prices -> price pane; the ±1 trend state rides as the
+// close-line color (green bullish / red bearish) instead of a 0/1 subplot.
+plot(haClose, "HA close", color=haTrend == 1 ? color.green : color.red)
+plot(haOpen, "HA open", color=color.new(color.orange, 40))

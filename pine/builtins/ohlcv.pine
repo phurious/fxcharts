@@ -1,0 +1,9 @@
+//@version=5
+indicator("OHLCV", overlay=true)
+plot(open, "Open", color=color.gray)
+plot(high, "High", color=color.green)
+plot(low, "Low", color=color.red)
+plot(close, "Close", color=color.blue)
+plot((high + low) / 2, "HL2", color=color.new(color.orange, 60))
+plot((high + low + close) / 3, "HLC3", color=color.new(color.purple, 60))
+plot((open + high + low + close) / 4, "OHLC4", color=color.new(color.teal, 60))

@@ -1,0 +1,11 @@
+//@version=5
+indicator("Fisher Transform")
+length = input.int(9, "Length", minval=1)
+smooth = input.int(3, "Smooth", minval=1)
+src = input.source(hl2, "Source")
+[trigger, raw] = ta.fisher(src, length, smooth)
+plot(trigger, "Fisher", color=color.blue)
+plot(raw, "Trigger", color=color.orange)
+hline(0, "Zero", color=color.gray)
+hline(1.5, "Upper", color=color.gray)
+hline(-1.5, "Lower", color=color.gray)

@@ -1,0 +1,7 @@
+//@version=5
+indicator("Zero-Lag Choppiness")
+length = input.int(9, "Length", minval=1)
+plot(ta.zl_chop(length), "ZL-CHOP", color=color.blue)
+h1 = hline(61.8, "High", color=color.gray)
+h2 = hline(38.2, "Low", color=color.gray)
+fill(h1, h2, color=color.new(color.blue, 90))

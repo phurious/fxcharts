@@ -1,0 +1,11 @@
+//@version=5
+indicator("Schaff Trend Cycle")
+fast = input.int(12, "Fast Length", minval=1)
+slow = input.int(26, "Slow Length", minval=1)
+cycle = input.int(10, "Cycle Length", minval=1)
+smooth = input.int(3, "Smooth", minval=1)
+src = input.source(close, "Source")
+plot(ta.stc(src, fast, slow, cycle, smooth), "STC", color=color.blue)
+h1 = hline(75, "Overbought", color=color.gray)
+h2 = hline(25, "Oversold", color=color.gray)
+fill(h1, h2, color=color.new(color.blue, 90))

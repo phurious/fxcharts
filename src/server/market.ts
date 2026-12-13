@@ -4,6 +4,8 @@ import type { Candle, FeedMode, Interval, Quote } from '../lib/types';
 import { getDeltaCandles, getDeltaQuotes } from './delta-market';
 import { parseMarketKey } from '../lib/markets';
 import { historyMarketKey } from './history-repository';
+import { getOandaCandles, getOandaQuote } from './oanda';
+import { BACKTEST_SYMBOL, backtestCandlesRange } from './backtest';
 
 type CacheEntry = { expiry: number; data: unknown };
 const cache = new Map<string, CacheEntry>();
@@ -26,6 +28,17 @@ async function kraken<T>(path: string): Promise<T> {
 }
 export async function getCandles(symbol: string, interval: Interval, mode: FeedMode): Promise<Candle[]> {
   const item = instrument(symbol);
+  if (item.market?.provider === 'oanda') {
+    if (mode !== 'live') throw new Error('Exchange-specific markets require live data.');
+    const candles = await getOandaCandles(item.market.base + '/' + item.market.quote, interval);
+    if (!candles.length) throw new Error('Oanda returned no candles for this timeframe.');
+    return candles;
+  }
+  if (item.market?.provider === 'backtest') {
+    if (mode !== 'live') throw new Error('Exchange-specific markets require live data.');
+    const end = Math.floor(Date.now() / 1000);
+    return backtestCandlesRange(interval, end - Math.min(2000 * 60 * 60, 30 * 86400), end);
+  }
   if (item.market) { if (mode !== 'live') throw new Error('Exchange-specific markets require live data.'); const {getExchangeSnapshot}=await import('./exchange-data');return (await getExchangeSnapshot(symbol, interval)).candles; }
   if (mode === 'demo') return demoCandles(symbol, interval, symbol === 'XAUUSD' && interval === '5' || symbol === 'XAUTUSD.P' ? 800 : 500);
   if (!['1', '5', '15', '60', '240', '1440'].includes(interval)) {const {getExchangeSnapshot}=await import('./exchange-data');return (await getExchangeSnapshot(historyMarketKey(symbol), interval)).candles;}
@@ -58,13 +71,22 @@ export function decodeKrakenQuotes(result: Record<string, Ticker>): Quote[] {
 }
 export async function getQuotes(mode: FeedMode, selectedSymbol?: string, watched: string[] = []): Promise<Quote[]> {
   if (mode === 'demo') return demoQuotes();
-  const qualified = [...new Set([...(selectedSymbol ? [selectedSymbol] : []), ...watched])].filter(symbol => !!parseMarketKey(symbol));
+  const qualified = [...new Set([...(selectedSymbol ? [selectedSymbol] : []), ...watched])].filter(symbol => {
+    const parsed = parseMarketKey(symbol);
+    return !!parsed && parsed.provider !== 'backtest';
+  });
+  const oandaMarkets = [...new Set([...(selectedSymbol ? [selectedSymbol] : []), ...watched])].filter(symbol => parseMarketKey(symbol)?.provider === 'oanda');
   const results = await Promise.allSettled([
     kraken<Record<string, Ticker>>(`Ticker?pair=${LIVE_INSTRUMENTS.map(i => i.pair).join(',')}`).then(decodeKrakenQuotes),
     getDeltaQuotes(),
     ...qualified.map(async symbol => {const {getExchangeQuote}=await import('./exchange-data');return [await getExchangeQuote(symbol)];}),
   ]);
-  const quotes = results.flatMap(result => result.status === 'fulfilled' ? result.value : []);
+  const oandaResults = await Promise.allSettled(oandaMarkets.map(async symbol => {
+    const parsed = parseMarketKey(symbol)!;
+    const quote = await getOandaQuote(parsed.base + '/' + parsed.quote);
+    return [quote];
+  }));
+  const quotes = results.flatMap(result => result.status === 'fulfilled' ? result.value : []).concat(oandaResults.flatMap(result => result.status === 'fulfilled' ? result.value : []));
   if (!quotes.length || selectedSymbol && !quotes.some(quote => quote.symbol === selectedSymbol)) {
     const failed = results.find(result => result.status === 'rejected');
     throw new Error(failed?.status === 'rejected' ? String(failed.reason?.message ?? failed.reason) : `No live quote for ${selectedSymbol}`);

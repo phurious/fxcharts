@@ -1,0 +1,14 @@
+//@version=5
+indicator("True Strength Index (TSI)")
+longLen = input.int(25, "Long Length", minval=1)
+shortLen = input.int(13, "Short Length", minval=1)
+signalLen = input.int(13, "Signal Length", minval=1)
+src = input.source(close, "Source")
+mstyle = ta.change(src, 1)
+absM = math.abs(mstyle)
+tsi = ta.ema(ta.ema(mstyle, longLen), shortLen) / ta.ema(ta.ema(absM, longLen), shortLen) * 100
+plot(tsi, "TSI", color=color.blue)
+plot(ta.ema(tsi, signalLen), "Signal", color=color.orange)
+hline(0, "Zero", color=color.gray)
+hline(25, "Overbought", color=color.gray)
+hline(-25, "Oversold", color=color.gray)

@@ -1,0 +1,8 @@
+//@version=5
+indicator("Choppiness (SuperSmoother)")
+length = input.int(14, "Length", minval=1)
+smoothPeriod = input.int(10, "Smooth Period", minval=1)
+plot(ta.ci_ss(length, smoothPeriod), "CI-SS", color=color.blue)
+h1 = hline(61.8, "High", color=color.gray)
+h2 = hline(38.2, "Low", color=color.gray)
+fill(h1, h2, color=color.new(color.blue, 90))

@@ -15,6 +15,7 @@ const state: State = root.firstchartviewExchanges ??= { entries: new Map(), cata
 export const TIMEFRAMES: Record<string, string> = { '1': '1m', '5': '5m', '15': '15m', '60': '1h', '240': '4h', '1440': '1d' };
 const PRIORITY = ['binance', 'binanceusdm', 'bybit', 'okx', 'kraken', 'coinbase', 'bitget', 'gate', 'hyperliquid', 'delta-india'];
 export function createExchange(id: string): Exchange {
+  if (id === 'oanda' || id === 'backtest') throw new Error('This provider is served by a dedicated adapter, not the exchange layer.');
   if (!ENABLED_PROVIDERS.some(provider => provider.id === id)) throw new Error('This provider is not configured for public chart data.');
   const actual = id === 'delta-india' ? 'delta' : id;
   const Class = library.pro[actual] ?? library[actual];

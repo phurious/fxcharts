@@ -1,0 +1,4 @@
+//@version=5
+indicator("ATR")
+length = input.int(14, "Length", minval=1)
+plot(ta.atr(length), "ATR", color=color.red)

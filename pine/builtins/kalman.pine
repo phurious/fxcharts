@@ -1,0 +1,6 @@
+//@version=5
+indicator("Kalman Filter", overlay=true)
+q = input.float(0.001, "Process Noise (Q)", minval=0)
+r = input.float(0.01, "Measurement Noise (R)", minval=0)
+src = input.source(close, "Source")
+plot(ta.kalman(src, q, r), "Kalman", color=color.teal)

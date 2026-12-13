@@ -1,0 +1,12 @@
+//@version=5
+indicator("Zero-Lag SMI")
+kPeriod = input.int(10, "K Period", minval=1)
+smooth = input.int(9, "Smooth", minval=1)
+signalLen = input.int(3, "Signal Length", minval=1)
+[smiLine, signal] = ta.zl_smi(kPeriod, smooth, signalLen)
+plot(smiLine, "ZL-SMI", color=color.blue)
+plot(signal, "Signal", color=color.orange)
+h0 = hline(0, "Zero", color=color.gray)
+h1 = hline(80, "Overbought", color=color.gray)
+h2 = hline(-80, "Oversold", color=color.gray)
+fill(h1, h2, color=color.new(color.blue, 90))

@@ -1,0 +1,48 @@
+// This source code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+
+//@version=5
+indicator("ZL Velocity|Acceleration", overlay=false)
+
+// ── Inputs ──────────────────────────────────────────────────────────────────
+source       = input.source(close, title='Source')
+lookback     = input.int(6,  title="Lookback Period", minval=1)
+zlemaLength  = input.int(9,  title="ZLEMA Length for Velocity", minval=2)
+velEmaLen    = input.int(14, title="Velocity EMA Length",     minval=2)
+accEmaLen    = input.int(14, title="Acceleration EMA Length", minval=2)
+showMomentum = input.bool(false, title="Show Momentum Line")
+momWeight    = input.float(0.5, title="Momentum Velocity Weight (0-1)", minval=0.0, maxval=1.0, step=0.1)
+
+// ── Velocity & Acceleration (TA shims: vectorized, no dynamic indexing) ───
+rawVelocity     = ta.velocity(source, lookback, 1) / 10000.0
+rawAcceleration = ta.acceleration(source, lookback, 1)
+
+// ── ZLEMA-smoothed series ────────────────────────────────────────────────────
+smoothedVelocity     = ta.zlema(rawVelocity, zlemaLength) * 10000
+smoothedAcceleration = ta.zlema(rawAcceleration, zlemaLength) * 10000
+
+// ── EMA overlays ─────────────────────────────────────────────────────────────
+velEma = ta.ema(smoothedVelocity, velEmaLen)
+accEma = ta.ema(smoothedAcceleration, accEmaLen)
+
+// ── Momentum composite (optional) ───────────────────────────────────────────
+momentum = momWeight * velEma + (1.0 - momWeight) * accEma
+
+// ── Colors ────────────────────────────────────────────────────────────────────
+acccolor = smoothedAcceleration > 0 ? #3f26f8 : #8905a0
+velcolor = smoothedVelocity > 0 ? color.green : color.red
+
+// ── Plots ─────────────────────────────────────────────────────────────────────
+plot(smoothedVelocity,     color=velcolor,      title="ZL Velocity",       style=plot.style_columns,     linewidth=2)
+plot(smoothedAcceleration, color=acccolor,      title="ZL Acceleration",   style=plot.style_histogram, linewidth=4)
+plot(velEma,               color=color.lime,    title="Velocity EMA",      linewidth=2)
+plot(accEma,               color=color.fuchsia, title="Acceleration EMA",  linewidth=2)
+plot(showMomentum ? momentum : na, color=color.yellow, title="Momentum", linewidth=3)
+
+// ── Reference lines ─────────────────────────────────────────────────────────
+hline(0,    title="Zero Line",  color=color.gray)
+hline(0.2,  title=".2 Line",    color=color.black, linestyle=hline.style_solid, linewidth=1)
+hline(-0.2, title="-.2 Line",   color=color.black, linestyle=hline.style_solid, linewidth=1)
+hline(0.4,  title=".4 Line",    color=color.red,   linestyle=hline.style_solid, linewidth=1)
+hline(-0.4, title="-.4 Line",   color=color.red,   linestyle=hline.style_solid, linewidth=1)
+hline(1.5,  title="1.5 Line",   color=#f703ff,     linestyle=hline.style_solid, linewidth=1)
+hline(-1.5, title="-1.5 Line",  color=#f703ff,     linestyle=hline.style_solid, linewidth=1)

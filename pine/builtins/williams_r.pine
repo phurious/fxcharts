@@ -1,0 +1,8 @@
+//@version=5
+indicator("Williams %R")
+length = input.int(14, "Length", minval=1)
+w = ta.wpr(length)
+plot(w, "%R", color=color.purple)
+h1 = hline(-20, "Overbought", color=color.gray)
+h2 = hline(-80, "Oversold", color=color.gray)
+fill(h1, h2, color=color.new(color.purple, 90))

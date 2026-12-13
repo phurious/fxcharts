@@ -1,0 +1,11 @@
+//@version=5
+indicator("Aroon")
+length = input.int(14, "Length", minval=1)
+highLen = ta.highestbars(high, length) + 1
+lowLen = ta.lowestbars(low, length) + 1
+aroonUp = (length - highLen) / length * 100
+aroonDown = (length - lowLen) / length * 100
+plot(aroonUp, "Aroon Up", color=color.green)
+plot(aroonDown, "Aroon Down", color=color.red)
+hline(70, "Strong", color=color.gray)
+hline(30, "Weak", color=color.gray)

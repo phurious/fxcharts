@@ -1,0 +1,10 @@
+//@version=5
+indicator("TRIX")
+length = input.int(12, "Length", minval=1)
+src = input.source(close, "Source")
+e1 = ta.ema(src, length)
+e2 = ta.ema(e1, length)
+e3 = ta.ema(e2, length)
+trix = ta.change(e3, 1) / e3 * 100
+plot(trix, "TRIX", color=color.blue)
+hline(0, "Zero", color=color.gray)

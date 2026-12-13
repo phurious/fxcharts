@@ -1,0 +1,9 @@
+//@version=5
+indicator("Inverse Fisher RSI")
+length = input.int(14, "Length", minval=1)
+src = input.source(close, "Source")
+plot(ta.ift_rsi(src, length), "IFT-RSI", color=color.blue)
+hline(0, "Zero", color=color.gray)
+h1 = hline(0.5, "Upper", color=color.gray)
+h2 = hline(-0.5, "Lower", color=color.gray)
+fill(h1, h2, color=color.new(color.blue, 90))

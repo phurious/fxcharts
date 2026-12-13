@@ -1,0 +1,6 @@
+//@version=5
+indicator("Parabolic SAR", overlay=true)
+start = input.float(0.02, "Start", minval=0.001)
+inc = input.float(0.02, "Increment", minval=0.001)
+maxAf = input.float(0.2, "Maximum", minval=0.01)
+plot(ta.sar(start, inc, maxAf), "SAR", style=plot.style_circles, color=color.blue, linewidth=1)

@@ -1,0 +1,8 @@
+//@version=5
+indicator("ADX")
+length = input.int(14, "Length", minval=1)
+[adxLine, plusDI, minusDI] = ta.adx(length)
+plot(adxLine, "ADX", color=color.blue)
+plot(plusDI, "+DI", color=color.green)
+plot(minusDI, "-DI", color=color.red)
+h1 = hline(25, "Threshold", color=color.gray)

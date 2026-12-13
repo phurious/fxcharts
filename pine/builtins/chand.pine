@@ -1,0 +1,14 @@
+//@version=5
+indicator("Chandelier Exit", overlay=true)
+k = input.float(3.0, "ATR Multiple", minval=0.5)
+atrLen = input.int(14, "ATR Length", minval=1)
+normWin = input.int(240, "Normalisation Window", minval=1)
+hhLen = input.int(22, "Highest/Lowest Lookback", minval=1)
+[longStop, shortStop, dist, breachUp, breachDn] = ta.pybot_chandelier(high, low, close, k, atrLen, normWin, hhLen)
+plot(longStop, "Long stop", color=color.green)
+plot(shortStop, "Short stop", color=color.red)
+// Breach flags are 0/1 states; on the price pane they highlight the violated
+// stop itself. The pip distance (unit-less) stays a recorded column
+// (chand_dist) — it has no price scale and would crush this pane's axis.
+plot(breachUp == 1 ? longStop : na, "Breach up", color=color.new(color.green, 40), style=plot.style_circles)
+plot(breachDn == 1 ? shortStop : na, "Breach down", color=color.new(color.red, 40), style=plot.style_circles)

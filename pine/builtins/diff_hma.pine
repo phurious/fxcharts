@@ -1,0 +1,7 @@
+//@version=5
+indicator("HMA Difference")
+fast = input.int(3, "Fast HMA", minval=1)
+slow = input.int(8, "Slow HMA", minval=1)
+src = input.source(close, "Source")
+plot(ta.pybot_diff_hma(src, fast, slow), "Diff HMA", color=color.blue)
+h0 = hline(0, "Zero", color=color.gray)

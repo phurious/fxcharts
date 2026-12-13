@@ -56,6 +56,20 @@ export function parseCustomStrategies(input: unknown): CustomScriptInstance[] {
   if (scripts.some(script => customScriptScriptKind(script.source) !== 'strategy' || script.publication)) throw new Error('Chart strategies must be private strategy documents.');
   return scripts;
 }
-export function runCustomScript(_source: string, _candles: Candle[], _symbol: string, _interval: string, _inputs: Record<string, CustomScriptInputValue> = {}, _signal?: AbortSignal, _publication?: PublishedReference): Promise<CustomScriptResult> {
-  return Promise.reject(new Error('Custom source execution is not included in FirstChartView Community. Use built-in indicators and strategies.'));
+// Runs Pine through the Python engine via /api/pine/run. `source` may be a
+// built-in script id (from pine/builtins/*.pine) or raw Pine text; the route
+// decides which based on whether a compiled builtin matches.
+export async function runCustomScript(source: string, candles: Candle[], symbol: string, interval: string, inputs: Record<string, CustomScriptInputValue> = {}, signal?: AbortSignal, _publication?: PublishedReference): Promise<CustomScriptResult> {
+  const isBuiltin = !/\n/.test(source) && /^[a-z0-9_-]+$/.test(source);
+  const response = await fetch('/api/pine/run', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(isBuiltin ? { scriptId: source, bars: candles, symbol, timeframe: interval, inputs } : { source, bars: candles, symbol, timeframe: interval, inputs }),
+    ...(signal ? { signal } : {}),
+  });
+  if (!response.ok) {
+    const message = await response.json().then((body: { error?: string }) => body.error ?? `Pine run failed (${response.status})`).catch(() => `Pine run failed (${response.status})`);
+    throw new Error(message);
+  }
+  return await response.json() as CustomScriptResult;
 }

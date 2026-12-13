@@ -1,0 +1,7 @@
+//@version=5
+indicator("Kaufman Adaptive Moving Average", overlay=true)
+erPeriod = input.int(10, "ER Period", minval=2)
+fast = input.float(2.0, "Fast SC Period", minval=1)
+slow = input.float(5.0, "Slow SC Period", minval=1)
+src = input.source(close, "Source")
+plot(ta.pybot_kama(src, erPeriod, fast, slow), "KAMA", color=color.blue)

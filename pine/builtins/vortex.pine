@@ -1,0 +1,10 @@
+//@version=5
+indicator("Vortex Indicator")
+length = input.int(14, "Length", minval=1)
+vmp = math.abs(high - low[1])
+vmm = math.abs(low - high[1])
+tr = math.max(math.max(high - low, math.abs(high - close[1])), math.abs(low - close[1]))
+vip = math.sum(vmp, length) / math.sum(tr, length)
+vim = math.sum(vmm, length) / math.sum(tr, length)
+plot(vip, "VI +", color=color.green)
+plot(vim, "VI -", color=color.red)

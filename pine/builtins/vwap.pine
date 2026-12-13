@@ -1,0 +1,4 @@
+//@version=5
+indicator("VWAP", overlay=true)
+src = input.source(hlc3, "Source")
+plot(ta.vwap(src), "VWAP", color=color.aqua)

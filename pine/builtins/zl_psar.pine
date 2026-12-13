@@ -1,0 +1,7 @@
+//@version=5
+indicator("Zero-Lag PSAR", overlay=true)
+start = input.float(0.03, "Start", minval=0.001)
+inc = input.float(0.03, "Increment", minval=0.001)
+maxAf = input.float(0.22, "Max AF", minval=0.01)
+[zlPsar, up] = ta.zl_psar(start, inc, maxAf)
+plot(zlPsar, "ZL-PSAR", color=up == 1 ? color.green : color.red)

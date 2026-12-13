@@ -1,0 +1,5 @@
+//@version=5
+indicator("DEMA", overlay=true)
+length = input.int(20, "Length", minval=1)
+src = input.source(close, "Source")
+plot(ta.dema(src, length), "DEMA", color=color.aqua)

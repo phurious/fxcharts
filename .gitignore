@@ -11,3 +11,4 @@ test-results/
 *.tsbuildinfo
 .env*
 !.env.example
+__pycache__/

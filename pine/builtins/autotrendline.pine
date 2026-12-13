@@ -1,0 +1,216 @@
+
+//@version=5
+indicator("Auto Trendline", format=format.price, precision=0, overlay=true, max_lines_count=500)
+
+var int TYPE_UP = 1
+var int TYPE_DOWN = -1
+var string LINE_WIDTH1_STR = "Width 1"
+var string LINE_WIDTH2_STR = "Width 2"
+_get_width(string str_input) =>
+    switch str_input // {string:int}
+        LINE_WIDTH1_STR => 1
+        LINE_WIDTH2_STR => 2
+
+// ----------------------------------------------------------------------------
+// Settings:
+// {
+var string GROUP_FRACT  = "Fractals"
+// §1.1 — split symmetric n into asymmetric n_left / n_right + min_span.
+var string GROUP_TL      = "Auto trendlines"
+var int n_left           = input.int(10, "Pivot Left Bars (n_left)", minval=2, group=GROUP_TL)
+var int n_right          = input.int(2,  "Pivot Right Bars (n_right)", minval=1, group=GROUP_TL)
+var int min_span         = input.int(5,  "Min Span Between Pivots (bars)", minval=1, group=GROUP_TL)
+// n_left/n_right replace the legacy single `n` below. min_span filters out
+// pivot pairs closer than min_span bars apart (§1.4.a span filter).
+// Slope-sign filter §1.4.b/§1.4.c (§7-locked INVERTED directionality):
+//   TT (y_up, pivot-HIGH pair) keeps only slopeH >= 0 (ascending/flat upper rails)
+//   TB (y_dn, pivot-LOW  pair) keeps only slopeL <= 0 (descending/flat lower rails)
+var color col_hl        = input.color(color.blue, title="HL dot", inline="plot_low", group=GROUP_FRACT)
+var bool show_hl        = input.bool(true, title="HL", inline="plot_low", group=GROUP_FRACT)
+var color col_ll        = input.color(color.gray, title="LL dot", inline="plot_low", group=GROUP_FRACT)
+var bool show_ll        = input.bool(false, title="LL", inline="plot_low", group=GROUP_FRACT)
+var color col_lh        = input.color(color.red, title="LH dot", inline="plot_high", group=GROUP_FRACT)
+var bool show_lh        = input.bool(true, title="LH", inline="plot_high", group=GROUP_FRACT)
+var color col_hh        = input.color(color.gray, title="HH dot", inline="plot_high", group=GROUP_FRACT)
+var bool show_hh        = input.bool(false, title="HH", inline="plot_high", group=GROUP_FRACT) 
+
+var string GROUP_ATL    = "Auto trendlines"
+var string subgroup1    = "recent line"
+var color ln_col_recent = input.color(color.new(color.purple, 0), title="Recent Line", group=GROUP_ATL, inline=subgroup1)
+var int lnwidth_recent  = _get_width(input.string(LINE_WIDTH1_STR, options=[LINE_WIDTH1_STR, LINE_WIDTH2_STR], title="", inline=subgroup1, group=GROUP_ATL))
+var string subgroup2    = "historical line"
+var color ln_col_prev   = input.color(color.new(color.gray, 50), title="Historical Line", group=GROUP_ATL, inline=subgroup2)
+var int lnwidth_prev    = _get_width(input.string(LINE_WIDTH1_STR, options=[LINE_WIDTH1_STR, LINE_WIDTH2_STR], title="", inline=subgroup2, group=GROUP_ATL))
+
+var int max_tl          = input.int(1, title="Max pair of lines", maxval=250, minval=1, group=GROUP_ATL)*2
+var string _str_extend  = input.string("Right", options=["Right", "Both ways"], title="Which way to extend lines", group=GROUP_ATL)
+var string str_extend   = _str_extend == "Both ways" ? extend.both : extend.right
+
+var bool show_crosses   = input.bool(false, title="Show crosses", tooltip="Instances when closing price of a bar has crossed lower/upper trendlines", group=GROUP_ATL)
+// }
+
+// ----------------------------------------------------------------------------
+// Fractal UDT and other relevant data structures: 
+// Handle fractals and trendlines associated with them
+// {
+type fractal
+    int up_or_down = na // either TYPE_UP or TYPE_DOWN
+    int xloc = na 
+    float yloc = na
+    int xloc_parent = na
+    float yloc_parent = na
+
+var fractal[] arr_fract = array.new<fractal>()  // Can be used for multiple purposes such as:
+                                                // (a) connecting trendlines but added condition to skip X no. of fractals in between
+                                                // (b) create a zigzag, since knowing foo.parent's x and y
+                                                // ... possibilities are endless
+
+var line[] arr_ln_up = array.new_line() // Array of lines, newest elements inserted to front
+var line[] arr_ln_dn = array.new_line()
+
+// @function init_fractal() returns instance of fractal that has been init'ed
+init_fractal(int fract_type, int xloc, float yloc, int xparent, float yparent)=>
+    f = fractal.new()
+    f.up_or_down := fract_type
+    f.xloc := xloc
+    f.yloc := yloc
+    f.xloc_parent := xparent
+    f.yloc_parent := yparent
+
+    ln = line.new(xloc, yloc, xparent, yparent, xloc.bar_index, str_extend, color=ln_col_recent, style=line.style_dashed, width=lnwidth_recent)
+    if f.up_or_down == TYPE_UP
+        array.unshift(arr_ln_up, ln) 
+    else if f.up_or_down == TYPE_DOWN
+        array.unshift(arr_ln_dn, ln)
+    
+    array.unshift(arr_fract, f) 
+    f // <- return
+
+// @function drop_and_roll(new fractal) returns void
+// Clean up: Drop oldest trendlines, change colors for previous trendline
+drop_and_roll(fractal f) =>
+    arr_ln = f.up_or_down == TYPE_UP ? arr_ln_up : f.up_or_down == TYPE_DOWN ? arr_ln_dn : na
+    if array.size(arr_ln) > 1
+        line.set_color(array.get(arr_ln, 1), ln_col_prev)
+        line.set_width(array.get(arr_ln, 1), lnwidth_prev)
+        while array.size(arr_ln) > math.floor(max_tl/2)
+            line.delete(array.pop(arr_ln))
+
+// @function draw_trendline() returns void
+draw_trendline(fract_type, x2, y2, x1, y1) =>
+    f = init_fractal(fract_type, x2, y2, x1, y1)
+    drop_and_roll(f)
+
+// } end of handle for fractals
+
+// ----------------------------------------------------------------------------
+// Fractals, implemented using ta.pivot high && low 
+// ----------------------------------------------------------------------------
+
+// A Fractal is always a Pivot H/L (but a Pivot H/L is not always a Fractal):
+// §1.1 — ta.pivothigh/pivotlow now asymmetric (n_left, n_right) instead of (n, n).
+//        [1] historical-reference shift: pivot at index c is reported on bar c+n_right+1.
+float ph = ta.pivothigh(n_left, n_right)[1], bool upfract = not na(ph)
+float pl = ta.pivotlow(n_left, n_right)[1],  bool downfract = not na(pl)
+
+alertcondition(not na(ph) or not na(pl), title="New trendline formed", message="New trendline formed")
+
+// Pointers -> Recent fractals
+// {
+var float recent_dn1   = na,  var int i_recent_dn1 = na
+var float recent_up1   = na,  var int i_recent_up1 = na
+var float recent_dn2   = na,  var int i_recent_dn2 = na
+var float recent_up2   = na,  var int i_recent_up2 = na
+
+if downfract 
+    recent_dn2:=recent_dn1, i_recent_dn2 := i_recent_dn1
+    // §1.3 — pivot center offset uses n_right (right-side window), not legacy symmetric n.
+    recent_dn1:=low[n_right+1],   i_recent_dn1 := bar_index-n_right-1
+    draw_trendline(TYPE_DOWN, i_recent_dn2, recent_dn2, i_recent_dn1, recent_dn1)
+
+if upfract 
+    recent_up2:=recent_up1, i_recent_up2 := i_recent_up1
+    // §1.3 — pivot center offset uses n_right (right-side window), not legacy symmetric n.
+    recent_up1:=high[n_right+1],  i_recent_up1 := bar_index-n_right-1
+    draw_trendline(TYPE_UP, i_recent_up2, recent_up2, i_recent_up1, recent_up1)
+
+// }
+
+// Plotting fractals
+// §1.3 — read fractal-center price at the new asymmetric pivot center (n_right-based).
+bool hh = upfract and recent_up1 > recent_up2 ? high[n_right+1] : na
+bool lh = upfract and recent_up1 < recent_up2 ? high[n_right+1] : na
+bool hl = downfract and recent_dn1 > recent_dn2 ? low[n_right+1] : na
+bool ll = downfract and recent_dn1 < recent_dn2 ? low[n_right+1] : na
+
+plotshape(show_hh and hh, style=shape.circle, size=size.tiny, offset=-n_right-1, title="HH", text="HH", location=location.abovebar, textcolor=col_hh, color=na, editable=false)
+plotshape(show_lh and lh, style=shape.circle, size=size.tiny, offset=-n_right-1, title="LH", text="LH", location=location.abovebar, textcolor=col_lh, color=na, editable=false)
+plotshape(show_ll and ll, style=shape.circle, size=size.tiny, offset=-n_right-1, title="LL", text="LL", location=location.belowbar, textcolor=col_ll, color=na, editable=false)
+plotshape(show_hl and hl, style=shape.circle, size=size.tiny, offset=-n_right-1, title="HL", text="HL", location=location.belowbar, textcolor=col_hl, color=na, editable=false)
+
+// ----------------------------------------------------------------------------
+// Finding crosses between closing price & pair of most recent trendlines
+// ----------------------------------------------------------------------------
+
+// @function get_slope()
+get_slope(xA, yA, xB, yB) =>
+    (yB - yA) / (xB - xA)
+
+// §1.4.a span filter (per signed direction-of-travel measure) and
+// §1.4.b/§1.4.c slope-sign filter (§7-locked INVERTED directionality).
+//
+//   TT = y_up = upper resistance, built from the two newest pivot HIGHS:
+//       §1.4.a  spanUp     = i_recent_up1 - i_recent_up2      (newest minus previous)
+//       §1.4.b  slopeUp    = (recent_up1 - recent_up2) / spanUp
+//              spanValidUp = abs(spanUp) >= min_span
+//       §1.4.c  slopeValidUp = slopeUp >= 0   (INVERTED: keep ascending/flat upper rails,
+//                                            reject descending upper rails)
+//
+//   TB = y_dn = lower support, built from the two newest pivot LOWS:
+//       §1.4.a  spanDn     = i_recent_dn1 - i_recent_dn2
+//       §1.4.b  slopeDn    = (recent_dn1 - recent_dn2) / spanDn
+//              spanValidDn = abs(spanDn) >= min_span
+//       §1.4.c  slopeValidDn = slopeDn <= 0 (INVERTED: keep descending/flat lower rails,
+//                                            reject ascending lower rails)
+//
+// §1.4.d propagation: y_up/y_dn emit na whenever the underlying pivot pair is unset
+// (no fractals yet), span too small, OR slope disallowed. Downstream ta.cross / plotshape
+// / alertcondition in the frozen block (Pine body lines 150-159 pre-§1 / 165-173 post-§1)
+// sees na cleanly (ta.cross with na returns na; plotshape is gated by show_crosses anyway).
+
+float spanUp          = i_recent_up1 - i_recent_up2     // signed (>=0 required for ascending)
+float spanValidUp     = abs(spanUp) >= min_span
+float slopeUp         = spanValidUp and spanUp != 0 ? get_slope(i_recent_up1, recent_up1, i_recent_up2, recent_up2) : na
+float slopeValidUp    = not na(slopeUp) and slopeUp >= 0
+bool  validUp         = i_recent_up1 > 0 and i_recent_up2 > 0 and spanValidUp and slopeValidUp
+
+float spanDn          = i_recent_dn1 - i_recent_dn2
+float spanValidDn     = abs(spanDn) >= min_span
+float slopeDn         = spanValidDn and spanDn != 0 ? get_slope(i_recent_dn1, recent_dn1, i_recent_dn2, recent_dn2) : na
+float slopeValidDn    = not na(slopeDn) and slopeDn <= 0
+bool  validDn         = i_recent_dn1 > 0 and i_recent_dn2 > 0 and spanValidDn and slopeValidDn
+
+// Solving for price at current x (bar_index), given two pairs of fractals with x values < bar_index.
+float m_dn = get_slope(i_recent_dn1, recent_dn1, i_recent_dn2, recent_dn2)
+// §1.4.d — gate TB chart series by span+slope validity; emit na when invalid.
+float y_dn = validDn ? (m_dn * bar_index) + recent_dn1 - (m_dn * i_recent_dn1) : na
+float m_up = get_slope(i_recent_up1, recent_up1, i_recent_up2, recent_up2)
+// §1.4.d — gate TT chart series by span+slope validity; emit na when invalid.
+float y_up = validUp ? (m_up * bar_index) + recent_up1 - (m_up * i_recent_up1) : na
+
+// §5 — value broadcast: the projected rail prices y_up/y_dn are plotted as real
+// series so the data window / legend carries the actual trendline levels on every
+// bar (parity with the FxUnifiedEngine AUTO_TL_{TF}_TT / AUTO_TL_{TF}_TB keys).
+// na when the pivot pair is unset or fails the span/slope filter (§1.4.d).
+plot(y_up, title="TT", color=ln_col_recent, linewidth=1)
+plot(y_dn, title="TB", color=color.new(color.orange, 0), linewidth=1)
+
+// Plotting crosses
+bool cross_upper = ta.cross(close, y_up) 
+bool cross_lower = ta.cross(close, y_dn) 
+plotshape(show_crosses and cross_upper, title = "Crossed upper trendline", style = shape.xcross, 
+ location = location.belowbar, color = color.new(color = color.blue, transp = 50), size = size.small)
+plotshape(show_crosses and cross_lower, title = "Crossed lower trendline", style = shape.xcross, 
+ location = location.abovebar, color = color.new(color = color.red, transp = 50), size = size.small)
+
+alertcondition(cross_upper or cross_lower, title="Upper/lower trendline crossed", message="Upper/lower trendline crossed")

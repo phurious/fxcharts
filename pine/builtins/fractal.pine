@@ -1,0 +1,12 @@
+//@version=5
+indicator("Williams Fractals", overlay=true)
+sides = input.int(1, "Sides", minval=1)
+retrace = input.float(2.0, "Fast retrace (pips)", minval=0.0)
+[upMark, dnMark, srUp, srDn] = ta.pybot_fractal(high, low, sides, false)
+[fUpMark, fDnMark, fSrUp, fSrDn] = ta.pybot_fractal(high, low, sides, true, retrace)
+plot(srUp, "Resistance", color=color.red)
+plot(srDn, "Support", color=color.green)
+plot(upMark, "Fractal up", color=color.new(color.green, 70))
+plot(dnMark, "Fractal down", color=color.new(color.red, 70))
+plot(fUpMark, "Fast up", color=color.new(color.blue, 80))
+plot(fDnMark, "Fast down", color=color.new(color.orange, 80))

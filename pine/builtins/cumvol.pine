@@ -1,0 +1,5 @@
+//@version=5
+indicator("Cumulative Volume")
+var cum = 0.0
+cum := cum + volume
+plot(cum, "Cumulative Volume", color=color.teal)

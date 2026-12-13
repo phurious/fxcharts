@@ -1,0 +1,9 @@
+//@version=5
+indicator("Trend Intensity Index")
+majorLen = input.int(60, "Major Length", minval=1)
+minorLen = input.int(30, "Minor Length", minval=1)
+src = input.source(close, "Source")
+plot(ta.tii(src, majorLen, minorLen), "TII", color=color.blue)
+h1 = hline(50, "Midline", color=color.gray)
+hline(80, "Strong", color=color.gray)
+hline(20, "Weak", color=color.gray)

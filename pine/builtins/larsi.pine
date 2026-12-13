@@ -1,0 +1,10 @@
+//@version=5
+indicator("Laguerre RSI")
+gamma = input.float(0.5, "Gamma", minval=0.01, maxval=0.99)
+gammaFast = input.float(0.35, "Fast Gamma", minval=0.01, maxval=0.99)
+src = input.source(close, "Source")
+plot(ta.pybot_larsi(src, gamma), "Laguerre RSI", color=color.blue)
+plot(ta.pybot_larsi(src, gammaFast), "Laguerre RSI fast", color=color.orange)
+h1 = hline(50, "Mid", color=color.gray)
+h2 = hline(80, "Overbought", color=color.gray)
+h3 = hline(20, "Oversold", color=color.gray)

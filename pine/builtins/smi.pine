@@ -1,0 +1,12 @@
+//@version=5
+indicator("Stochastic Momentum Index")
+kPeriod = input.int(9, "K Period", minval=1)
+dPeriod = input.int(3, "D Period", minval=1)
+emaPeriod = input.int(3, "EMA Period", minval=1)
+[smiLine, signal] = ta.smi(kPeriod, dPeriod, emaPeriod)
+plot(smiLine, "SMI", color=color.blue)
+plot(signal, "Signal", color=color.orange)
+h0 = hline(0, "Zero", color=color.gray)
+h1 = hline(40, "Overbought", color=color.gray)
+h2 = hline(-40, "Oversold", color=color.gray)
+fill(h1, h2, color=color.new(color.blue, 90))

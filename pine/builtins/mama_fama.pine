@@ -1,0 +1,7 @@
+//@version=5
+indicator("MESA Adaptive Moving Average (MAMA / FAMA)", overlay=true)
+fastLimit = input.float(0.5, "Fast Limit", minval=0.01, maxval=0.99)
+slowLimit = input.float(0.05, "Slow Limit", minval=0.01, maxval=0.99)
+[mama, fama] = ta.pybot_mama_fama(close, fastLimit, slowLimit)
+plot(mama, "MAMA", color=color.blue)
+plot(fama, "FAMA", color=color.orange)

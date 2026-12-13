@@ -1,0 +1,7 @@
+//@version=5
+indicator("ATR Percent Rank")
+atrLen = input.int(14, "ATR Length", minval=1)
+rankLen = input.int(100, "Rank Length", minval=1)
+plot(ta.atr_pct_rank(atrLen, rankLen), "ATR% Rank", color=color.blue)
+h1 = hline(0, "Zero", color=color.gray)
+h2 = hline(100, "Max", color=color.gray)

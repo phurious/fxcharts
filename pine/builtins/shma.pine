@@ -1,0 +1,5 @@
+//@version=5
+indicator("Smoothed HMA", overlay=true)
+length = input.int(20, "Length", minval=1)
+src = input.source(close, "Source")
+plot(ta.shma(src, length), "SHMA", color=color.teal)

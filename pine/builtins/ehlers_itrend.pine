@@ -1,0 +1,30 @@
+//@version=5
+indicator("Ehlers Instantaneous Trendline", overlay=true)
+src = input.source(close, "Source")
+alpha = input.float(0.07, "Alpha", step=0.01, minval=0.01, maxval=0.5)
+
+// 5-coefficient alpha-based IIR (Ehlers canonical)
+c1 = alpha - alpha * alpha / 4
+c2 = alpha * alpha / 2
+c3 = alpha - 3 * alpha * alpha / 4
+c4 = 2 * (1 - alpha)
+c5 = -(1 - alpha) * (1 - alpha)
+
+// 7-bar WMA seed then IIR recursion
+var float itrend = na
+if bar_index < 7
+    itrend := (src + 2 * nz(src[1]) + nz(src[2])) / 4
+else
+    itrend := c1 * src + c2 * nz(src[1]) - c3 * nz(src[2]) + c4 * nz(itrend[1]) + c5 * nz(itrend[2])
+
+triggerLine = 2 * itrend - nz(itrend[2])
+trendUp = itrend > triggerLine
+
+plot(itrend, "ITrend", color=trendUp ? color.green : color.red, linewidth=2)
+plot(triggerLine, "Trigger", color=color.new(color.gray, 30))
+
+plotshape(ta.crossover(itrend, triggerLine), style=shape.triangleup,
+          location=location.belowbar, color=color.green, size=size.tiny)
+
+plotshape(ta.crossunder(itrend, triggerLine), style=shape.triangledown,
+          location=location.abovebar, color=color.red, size=size.tiny)

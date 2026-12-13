@@ -1,0 +1,9 @@
+//@version=5
+indicator("RSI SMA (rsiSMA)")
+period = input.int(6, "RSI Period", minval=2)
+[rsiSMA, slope] = ta.pybot_rsisma(close, period)
+plot(rsiSMA, "rsiSMA", color=color.blue)
+plot(slope, "slope_rsiSMA", color=color.orange)
+h1 = hline(50, "Mid", color=color.gray)
+h2 = hline(70, "Overbought", color=color.gray)
+h3 = hline(30, "Oversold", color=color.gray)
