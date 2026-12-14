@@ -21,17 +21,22 @@ import {
   Scale,
   X,
 } from "lucide-react";
+import { OANDA_PAIRS } from "@/lib/forex-pairs";
 import {
   INSTRUMENTS,
   compact,
+  formatCompactVolume,
   formatPrice,
   formatInstrumentPrice,
+  formatSignedInstrumentDelta,
+  formatTradingViewPriceParts,
   instrument,
   supportsLiveData,
 } from "@/lib/instruments";
 import type {
   AlertEvent,
   AlertRule,
+  Candle,
   ExchangeComparison,
   FeedMode,
   MarketIntel,
@@ -2088,7 +2093,7 @@ export function Watchlist({
                     className={q && q.change >= 0 ? "positive" : "negative"}
                   >
                     {q && q.changeAvailable !== false
-                      ? formatInstrumentPrice(s, q.price - q.open)
+                      ? formatSignedInstrumentDelta(s, q.price - q.open)
                       : "—"}
                   </span>
                   <span
@@ -2122,9 +2127,25 @@ export function Watchlist({
     </div>
   );
 }
+function TvPipettePrice({ symbol, value }: { symbol: string; value: number }) {
+  const { main, pipette } = formatTradingViewPriceParts(symbol, value);
+  return (
+    <span className="tv-pipette-value">
+      {main}
+      {pipette !== null && <sup className="tv-pipette">{pipette}</sup>}
+    </span>
+  );
+}
+
+function clampPct(value: number): number {
+  if (!Number.isFinite(value)) return 50;
+  return Math.max(0, Math.min(100, value));
+}
+
 export function SymbolDetails({
   symbol,
   quote,
+  candles,
   mode,
   onLayouts,
   onNotes,
@@ -2132,16 +2153,71 @@ export function SymbolDetails({
 }: {
   symbol: string;
   quote?: Quote;
+  candles?: Candle[];
   mode: FeedMode;
   onLayouts?: () => void;
   onNotes?: () => void;
   onSettings?: () => void;
 }) {
   const i = instrument(symbol);
-  const price = quote ? formatInstrumentPrice(symbol, quote.price) : "—",
-    split = price.lastIndexOf(".");
+  const isForexAdapter = i.market?.provider === "oanda" || i.market?.provider === "backtest";
+  const pairKey = i.market ? `${i.market.base}/${i.market.quote}` : "";
+  const cleanPairTitle = isForexAdapter
+    ? (OANDA_PAIRS[pairKey] ?? `${i.market!.base} / ${i.market!.quote}`)
+    : `${i.name} / ${i.quoteCurrency ?? "U.S. Dollar"}`;
+  const venueLabel = i.venueCode ?? (symbol === "XAUUSD" ? "FX_IDC" : i.pair ? "KRAKEN" : "SAMPLE");
+  const kindLabel = isForexAdapter
+    ? (i.market?.assetClass === "commodity" ? "Commodity" : "Forex")
+    : (i.kind ?? (symbol === "XAUUSD" ? "Commodity · Cfd" : i.pair ? "Crypto · Spot" : `${i.section ?? "Index"} · Sample`));
+
+  const delta = quote ? quote.price - quote.open : 0;
+  const isPositive = quote ? (delta > 0 || (delta === 0 && quote.change >= 0)) : true;
+  const toneClass = !quote ? "" : isPositive ? "positive" : "negative";
+
+  // Day's range: use quote low/high, expanded with recent session bars if needed.
+  const recentBars = candles && candles.length ? candles.slice(-96) : [];
+  const fallbackLow = recentBars.length ? Math.min(...recentBars.map(c => c.low)) : undefined;
+  const fallbackHigh = recentBars.length ? Math.max(...recentBars.map(c => c.high)) : undefined;
+  const dayLow = quote && quote.rangeAvailable !== false
+    ? (quote.low < quote.high ? Math.min(quote.low, quote.price) : (fallbackLow !== undefined ? Math.min(fallbackLow, quote.price) : quote.low))
+    : undefined;
+  const dayHigh = quote && quote.rangeAvailable !== false
+    ? (quote.high > quote.low ? Math.max(quote.high, quote.price) : (fallbackHigh !== undefined ? Math.max(fallbackHigh, quote.price) : quote.high))
+    : undefined;
+  const hasDayRange = dayLow !== undefined && dayHigh !== undefined && Number.isFinite(dayLow) && Number.isFinite(dayHigh) && dayHigh > 0;
+  const daySpan = hasDayRange ? Math.max(1e-9, dayHigh! - dayLow!) : 1;
+  const dayPricePct = quote && hasDayRange ? clampPct(((quote.price - dayLow!) / daySpan) * 100) : 50;
+  const dayOpenPct = quote && hasDayRange ? clampPct(((quote.open - dayLow!) / daySpan) * 100) : dayPricePct;
+  const dayBarLeft = Math.min(dayOpenPct, dayPricePct);
+  const dayBarWidth = Math.max(2, Math.abs(dayPricePct - dayOpenPct));
+
+  const has52wRange = quote?.low52w !== undefined && quote?.high52w !== undefined && quote.high52w > quote.low52w;
+  const span52w = has52wRange ? Math.max(1e-9, quote!.high52w! - quote!.low52w!) : 1;
+  const pct52w = quote && has52wRange ? clampPct(((quote.price - quote.low52w!) / span52w) * 100) : 0;
+
+  const avgVol = quote?.avgVolume30d;
+  const volRatioPct = quote && avgVol && avgVol > 0
+    ? clampPct((quote.volume / Math.max(quote.volume + avgVol, 1)) * 100)
+    : null;
+
+  const statusText = mode === "demo"
+    ? "Sample market snapshot"
+    : marketExpired(i.market)
+      ? "Expired option contract"
+      : i.market?.type === "option"
+        ? "Delta option contract"
+        : i.market?.provider === "oanda"
+          ? "Market open"
+          : i.market?.provider === "backtest"
+            ? "Historical archive"
+            : i.market?.assetClass === "rwa"
+              ? "Tokenized stock/ETF derivative"
+              : i.market?.assetClass === "commodity"
+                ? "Tokenized commodity derivative"
+                : "Market open";
+
   return (
-    <section className="symbol-details">
+    <section className="symbol-details tv-symbol-details" data-testid="symbol-details">
       <div className="details-heading">
         <InstrumentIcon symbol={symbol} />
         <strong>{i.display ?? symbol}</strong>
@@ -2163,55 +2239,103 @@ export function SymbolDetails({
           />
         </div>
       </div>
-      <h3>
-        {i.name} / {i.quoteCurrency ?? "U.S. Dollar"}{" "}
-        <small>
-          ↗ ·{" "}
-          {i.venueCode ??
-            (symbol === "XAUUSD" ? "FX_IDC" : i.pair ? "KRAKEN" : "SAMPLE")}
-        </small>
+
+      <h3 className="tv-symbol-subtitle">
+        <span>{cleanPairTitle}</span>
+        <span className="tv-venue-dot"> · {venueLabel}</span>
       </h3>
-      <p className="instrument-kind">
-        {i.kind ??
-          (symbol === "XAUUSD"
-            ? "Commodity · Cfd"
-            : i.pair
-              ? "Crypto · Spot"
-              : `${i.section ?? "Index"} · Sample`)}
-      </p>
-      <div className="details-price">
-        <span>{split < 0 ? price : price.slice(0, split)}</span>
-        <span className={quote && quote.change >= 0 ? "positive" : "negative"}>
-          {split < 0 ? "" : price.slice(split)}
-        </span>{" "}
+      <p className="instrument-kind">{kindLabel}</p>
+
+      <div className={`details-price tv-hero-price ${toneClass}`} data-testid="details-price">
+        {quote ? <TvPipettePrice symbol={symbol} value={quote.price} /> : <span>—</span>}
         <small>{i.quoteCurrency ?? "USD"}</small>
       </div>
-      <div
-        className={`details-change ${quote && quote.change >= 0 ? "positive" : "negative"}`}
-      >
-        {quote && quote.changeAvailable !== false
-          ? `${formatInstrumentPrice(symbol, quote.price - quote.open)}  ${quote.change >= 0 ? "+" : ""}${quote.change.toFixed(2)}%`
-          : quote
-            ? "24h change unavailable"
-            : "Waiting for data"}
+
+      <div className={`details-change tv-details-change ${toneClass}`} data-testid="details-change">
+        {quote && quote.changeAvailable !== false ? (
+          <>
+            <span>{formatSignedInstrumentDelta(symbol, delta)}</span>
+            <span>{quote.change > 0 ? `+${quote.change.toFixed(2)}%` : quote.change < 0 ? `−${Math.abs(quote.change).toFixed(2)}%` : "0.00%"}</span>
+          </>
+        ) : quote ? (
+          "24h change unavailable"
+        ) : (
+          "Waiting for data"
+        )}
       </div>
-      <p className="market-open">
+
+      <p className="market-open tv-market-open">
         <span className="status-dot green" />
-        {mode === "demo" ? "Sample market snapshot" : marketExpired(i.market) ? 'Expired option contract' : i.market?.type==='option' ? 'Delta option contract' : i.market?.assetClass==='rwa' ? 'Tokenized stock/ETF derivative' : i.market?.provider==='oanda' ? (i.market?.assetClass==='commodity' ? 'Live metals market' : 'Live forex market') : i.market?.assetClass==='commodity' ? 'Tokenized commodity derivative' : 'Live crypto market'}
+        <span>{statusText}</span>
       </p>
-      <div className="volume-stats">
-        <span>
-          Volume
-          <strong>
-            {quote && quote.volumeAvailable !== false
-              ? formatPrice(quote.volume)
-              : "—"}
-          </strong>
-        </span>
-        <span>
-          Avg. volume (30D)<strong>—</strong>
-        </span>
+
+      {quote?.bid !== undefined && quote?.ask !== undefined && (
+        <div className="tv-bid-ask-row" data-testid="details-bid-ask">
+          <span className="tv-quote-pill bid" title={`Bid ${formatInstrumentPrice(symbol, quote.bid)}`}>
+            <TvPipettePrice symbol={symbol} value={quote.bid} />
+          </span>
+          <span className="tv-quote-pill ask" title={`Ask ${formatInstrumentPrice(symbol, quote.ask)}`}>
+            <TvPipettePrice symbol={symbol} value={quote.ask} />
+          </span>
+        </div>
+      )}
+
+      <div className="tv-volume-section">
+        <div className="volume-stats tv-volume-stats">
+          <span>
+            Volume
+            <strong>
+              {quote && quote.volumeAvailable !== false
+                ? formatCompactVolume(quote.volume)
+                : "—"}
+            </strong>
+          </span>
+          <span>
+            Avg. volume (30D)
+            <strong>{avgVol !== undefined ? formatCompactVolume(avgVol) : "—"}</strong>
+          </span>
+        </div>
+        {volRatioPct !== null && (
+          <div className="tv-volume-bar" aria-hidden="true">
+            <span className="tv-volume-bar-current" style={{ width: `${Math.max(6, volRatioPct)}%` }} />
+          </div>
+        )}
       </div>
+
+      {quote && hasDayRange && (
+        <div className="tv-range-block" data-testid="details-day-range">
+          <div className="tv-range-header">
+            <strong className="tv-range-bound"><TvPipettePrice symbol={symbol} value={dayLow!} /></strong>
+            <span className="tv-range-title">Day&apos;s range</span>
+            <strong className="tv-range-bound"><TvPipettePrice symbol={symbol} value={dayHigh!} /></strong>
+          </div>
+          <div className="tv-range-track">
+            <span
+              className={`tv-range-fill ${isPositive ? "positive" : "negative"}`}
+              style={{ left: `${dayBarLeft}%`, width: `${dayBarWidth}%` }}
+            />
+            <i className="tv-range-pointer" style={{ left: `${dayPricePct}%` }} />
+          </div>
+        </div>
+      )}
+
+      {quote && has52wRange && (
+        <div className="tv-range-block" data-testid="details-52w-range">
+          <div className="tv-range-header">
+            <strong className="tv-range-bound"><TvPipettePrice symbol={symbol} value={quote.low52w!} /></strong>
+            <span className="tv-range-title">52wk range</span>
+            <strong className="tv-range-bound"><TvPipettePrice symbol={symbol} value={quote.high52w!} /></strong>
+          </div>
+          <div className="tv-range-track">
+            <span
+              className={`tv-range-fill ${isPositive ? "positive" : "negative"}`}
+              style={{ left: `${Math.max(0, Math.min(97.5, pct52w - 1.25))}%`, width: "2.5%" }}
+            />
+            <i className="tv-range-pointer" style={{ left: `${pct52w}%` }} />
+          </div>
+        </div>
+      )}
+
       <h4>Key stats</h4>
       <dl className="key-stats">
         <div>
@@ -2225,16 +2349,16 @@ export function SymbolDetails({
         <div>
           <dt>24h high</dt>
           <dd>
-            {quote && quote.rangeAvailable !== false
-              ? formatInstrumentPrice(symbol, quote.high)
+            {dayHigh !== undefined
+              ? formatInstrumentPrice(symbol, dayHigh)
               : "—"}
           </dd>
         </div>
         <div>
           <dt>24h low</dt>
           <dd>
-            {quote && quote.rangeAvailable !== false
-              ? formatInstrumentPrice(symbol, quote.low)
+            {dayLow !== undefined
+              ? formatInstrumentPrice(symbol, dayLow)
               : "—"}
           </dd>
         </div>

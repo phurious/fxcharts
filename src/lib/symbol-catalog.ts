@@ -1,4 +1,4 @@
-import { ENABLED_PROVIDERS, marketDisplay, marketExpired, parseMarketKey, providerIntervals, providerName, type MarketRef } from './markets';
+import { adapterPricePrecision, ENABLED_PROVIDERS, marketDisplay, marketExpired, parseMarketKey, providerIntervals, providerName, type MarketRef } from './markets';
 import { OANDA_PAIRS } from './forex-pairs';
 import type { Interval } from './types';
 import type { CatalogSnapshot, PackedCatalog } from './catalog-types';
@@ -25,7 +25,7 @@ export function adapterCatalogs(now = Date.now()): SymbolCatalog {
   const oandaMarkets: MarketRef[] = Object.entries(OANDA_PAIRS).map(([pair, label]) => {
     const [base, quote] = pair.split('/');
     const commodity = base === 'XAU' || base === 'XAG';
-    const pricePrecision = commodity ? 2 : quote === 'JPY' ? 3 : 5;
+    const pricePrecision = adapterPricePrecision('oanda', base, quote) ?? 5;
     return {
       key: 'oanda:' + pair,
       provider: 'oanda',

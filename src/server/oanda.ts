@@ -1,5 +1,6 @@
 import type { Candle, Interval, PublicTrade, Quote } from '../lib/types';
 import type { StreamUpdate } from '../lib/market-stream';
+import { adapterPricePrecision } from '../lib/markets';
 import { aggregateCandles, intervalMinutes, intervalStart, sourceInterval } from '../lib/timeframes';
 
 // Oanda v20 REST + real-time pricing stream adapter (practice or live via FXCHARTS_OANDA_ENV).
@@ -80,8 +81,11 @@ export function parseOandaTimeMs(raw: string | undefined, fallback = Date.now())
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
-function roundMid(bid: number, ask: number): number {
-  return Number(((bid + ask) / 2).toFixed(6));
+function roundMid(pair: string, bid: number, ask: number): number {
+  const [base = '', quote = ''] = pair.split('/');
+  const decimals = adapterPricePrecision('oanda', base, quote) ?? 5;
+  // Keep up to max(decimals, 5) so half-pip mids (e.g. 1.07805) retain exact precision.
+  return Number(((bid + ask) / 2).toFixed(Math.max(decimals, 5)));
 }
 
 async function oandaRequest<T>(path: string): Promise<T> {
@@ -175,6 +179,7 @@ export type OandaTickEvent = {
 
 type HubSubscriber = {
   onTick: (tick: OandaTickEvent, quote: Quote) => void;
+  onQuoteRefresh?: (quote: Quote) => void;
   onHeartbeat?: () => void;
   onError?: (message: string) => void;
 };
@@ -185,7 +190,11 @@ type DayStat = {
   high: number;
   low: number;
   volume: number;
-  seeding: boolean;
+  avgVolume30d?: number;
+  low52w?: number;
+  high52w?: number;
+  seeded: boolean;
+  seedPromise?: Promise<void>;
 };
 
 const MAX_TICK_BUFFER = 25_000;
@@ -279,31 +288,45 @@ class OandaPricingHub {
     }
   }
 
-  private buildQuote(pair: string, bid: number, ask: number, mid: number, timeMs: number): Quote {
-    const dayBucket = Math.floor(timeMs / 86_400_000);
-    let stat = this.dayStats.get(pair);
-    if (!stat || stat.dayBucket !== dayBucket) {
-      stat = { dayBucket, open: mid, high: mid, low: mid, volume: 1, seeding: false };
-      this.dayStats.set(pair, stat);
-    } else {
-      stat.high = Math.max(stat.high, mid);
-      stat.low = Math.min(stat.low, mid);
-      stat.volume += 1;
-    }
-    if (!stat.seeding) {
-      stat.seeding = true;
-      const target = stat;
-      void getOandaCandles(pair, '1440', 1, 'M').then(bars => {
-        const bar = bars.at(-1);
-        if (!bar || this.dayStats.get(pair) !== target) return;
-        target.open = bar.open;
-        target.high = Math.max(target.high, bar.high);
-        target.low = Math.min(target.low, bar.low);
-        target.volume = Math.max(target.volume, bar.volume);
-      }).catch(() => {});
-    }
+  private seedDailyStats(pair: string, target: DayStat): Promise<void> {
+    if (target.seedPromise) return target.seedPromise;
+    target.seedPromise = getOandaCandles(pair, '1440', 260, 'M').then(bars => {
+      if (!bars.length || this.dayStats.get(pair) !== target) return;
+      const today = bars.at(-1)!;
+      target.open = today.open;
+      target.high = Math.max(target.high, today.high);
+      target.low = Math.min(target.low, today.low);
+      target.volume = Math.max(target.volume, today.volume);
+      const completed30 = (bars.length > 1 ? bars.slice(0, -1) : bars).slice(-30);
+      if (completed30.length) {
+        target.avgVolume30d = Math.round(completed30.reduce((sum, bar) => sum + bar.volume, 0) / completed30.length);
+      }
+      let low52 = target.low, high52 = target.high;
+      for (const bar of bars) {
+        if (bar.low < low52) low52 = bar.low;
+        if (bar.high > high52) high52 = bar.high;
+      }
+      target.low52w = low52;
+      target.high52w = high52;
+      target.seeded = true;
+      const latest = this.latestQuotes.get(pair);
+      if (latest) {
+        const refreshed = this.composeQuote(pair, latest.quote.bid ?? latest.quote.price, latest.quote.ask ?? latest.quote.price, latest.quote.price, target);
+        this.latestQuotes.set(pair, { quote: refreshed, updatedAt: Date.now() });
+        const subs = this.subscribers.get(pair);
+        if (subs) {
+          for (const sub of subs) sub.onQuoteRefresh?.(refreshed);
+        }
+      }
+    }).catch(() => {
+      target.seedPromise = undefined;
+    });
+    return target.seedPromise;
+  }
+
+  private composeQuote(pair: string, bid: number, ask: number, mid: number, stat: DayStat): Quote {
     const change = stat.open > 0 ? ((mid / stat.open) - 1) * 100 : 0;
-    const quote: Quote = {
+    return {
       symbol: 'oanda:' + pair,
       price: mid,
       bid,
@@ -313,7 +336,44 @@ class OandaPricingHub {
       low: stat.low,
       volume: stat.volume,
       change,
+      ...(stat.avgVolume30d !== undefined ? { avgVolume30d: stat.avgVolume30d } : {}),
+      ...(stat.low52w !== undefined ? { low52w: Math.min(stat.low52w, mid) } : {}),
+      ...(stat.high52w !== undefined ? { high52w: Math.max(stat.high52w, mid) } : {}),
     };
+  }
+
+  private ensureStat(pair: string, mid: number, timeMs: number, incrementVolume: boolean): DayStat {
+    const dayBucket = Math.floor(timeMs / 86_400_000);
+    let stat = this.dayStats.get(pair);
+    if (!stat || stat.dayBucket !== dayBucket) {
+      stat = { dayBucket, open: mid, high: mid, low: mid, volume: incrementVolume ? 1 : 0, seeded: false };
+      this.dayStats.set(pair, stat);
+    } else {
+      stat.high = Math.max(stat.high, mid);
+      stat.low = Math.min(stat.low, mid);
+      if (stat.low52w !== undefined) stat.low52w = Math.min(stat.low52w, mid);
+      if (stat.high52w !== undefined) stat.high52w = Math.max(stat.high52w, mid);
+      if (incrementVolume) stat.volume += 1;
+    }
+    if (!stat.seeded && !stat.seedPromise) {
+      void this.seedDailyStats(pair, stat);
+    }
+    return stat;
+  }
+
+  private buildQuote(pair: string, bid: number, ask: number, mid: number, timeMs: number): Quote {
+    const stat = this.ensureStat(pair, mid, timeMs, true);
+    const quote = this.composeQuote(pair, bid, ask, mid, stat);
+    this.latestQuotes.set(pair, { quote, updatedAt: Date.now() });
+    return quote;
+  }
+
+  async buildSeededRestQuote(pair: string, bid: number, ask: number, mid: number, timeMs: number): Promise<Quote> {
+    const stat = this.ensureStat(pair, mid, timeMs, false);
+    if (!stat.seeded) await this.seedDailyStats(pair, stat);
+    stat.high = Math.max(stat.high, mid);
+    stat.low = Math.min(stat.low, mid);
+    const quote = this.composeQuote(pair, bid, ask, mid, stat);
     this.latestQuotes.set(pair, { quote, updatedAt: Date.now() });
     return quote;
   }
@@ -466,9 +526,9 @@ class OandaPricingHub {
     const ask = Number(payload.asks?.[0]?.price ?? payload.closeoutAsk);
     if (!Number.isFinite(bid) || !Number.isFinite(ask) || bid <= 0 || ask <= 0) return;
 
-    const mid = roundMid(bid, ask);
-    const timeMs = parseOandaTimeMs(payload.time);
     const pair = oandaPair(payload.instrument);
+    const mid = roundMid(pair, bid, ask);
+    const timeMs = parseOandaTimeMs(payload.time);
     this.recordTick(pair, timeMs, mid);
     const quote = this.buildQuote(pair, bid, ask, mid, timeMs);
     const tick: OandaTickEvent = { pair, instrument: payload.instrument, bid, ask, mid, timeMs };
@@ -507,8 +567,10 @@ export async function getOandaQuote(symbol: string): Promise<Quote> {
   if (![bid, ask].every(Number.isFinite) || bid <= 0 || ask <= 0) {
     throw new Error(`No tradable Oanda price for ${symbol} (${price.status}).`);
   }
-  const mid = roundMid(bid, ask);
-  return { symbol, price: mid, bid, ask, change: 0, open: mid, high: mid, low: mid, volume: 0 };
+  const mid = roundMid(symbol, bid, ask);
+  const timeMs = parseOandaTimeMs(price.time);
+  const enriched = await oandaHub().buildSeededRestQuote(symbol, bid, ask, mid, timeMs);
+  return { ...enriched, symbol };
 }
 
 export async function getOandaTicksRange(symbol: string, fromMs: number, beforeMs: number): Promise<PublicTrade[]> {
@@ -541,6 +603,14 @@ export function subscribeOandaStream(
         publish({
           channel: 'ticker',
           update: { kind: 'quote', symbol: key, quote: { ...quote, symbol: key }, eventTime: tick.timeMs, receivedAt: Date.now() },
+        });
+      },
+      onQuoteRefresh(quote) {
+        if (stopped) return;
+        const now = Date.now();
+        publish({
+          channel: 'ticker',
+          update: { kind: 'quote', symbol: key, quote: { ...quote, symbol: key }, eventTime: now, receivedAt: now },
         });
       },
       onHeartbeat() {

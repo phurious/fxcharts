@@ -47,17 +47,35 @@ export const INDICATOR_INFO = {
   VHATKAR: { name: 'Day trading volume based levels by Vhatkar', detail: 'S/R Vhatkar 4.0 · volume-strength levels, entry, targets and ATR stop · native overlay', color: '#131722' },
 } as const;
 const marketDetails = new Map<string, MarketRef>();
-export function registerMarket(market: MarketRef) { if (parseMarketKey(market.key)) {const previous=marketDetails.get(market.key);marketDetails.set(market.key, market);if(typeof window!=='undefined'&&JSON.stringify(previous)!==JSON.stringify(market))window.dispatchEvent(new CustomEvent('firstchartview-market-metadata',{detail:{symbol:market.key}}));} }
+export function registerMarket(market: MarketRef) {
+  if (!parseMarketKey(market.key)) return;
+  const previous = marketDetails.get(market.key);
+  const merged: MarketRef = previous
+    ? {
+        ...previous,
+        ...market,
+        pricePrecision: market.pricePrecision ?? previous.pricePrecision,
+        name: market.name ?? previous.name,
+        assetClass: market.assetClass ?? previous.assetClass,
+        assetKind: market.assetKind ?? previous.assetKind,
+      }
+    : market;
+  marketDetails.set(market.key, merged);
+  if (typeof window !== 'undefined' && JSON.stringify(previous) !== JSON.stringify(merged)) {
+    window.dispatchEvent(new CustomEvent('firstchartview-market-metadata', { detail: { symbol: market.key } }));
+  }
+}
 export function isSupportedSymbol(symbol: string) { return INSTRUMENTS.some(item => item.symbol === symbol) || !!parseMarketKey(symbol); }
 export function instrument(symbol: string): MarketInstrument {
   const value = INSTRUMENTS.find(item => item.symbol === symbol);
   const parsed = parseMarketKey(symbol);
   if (parsed) {
-    const market = marketDetails.get(symbol) ?? parsed;
+    const cached = marketDetails.get(symbol);
+    const market: MarketRef = cached ? { ...parsed, ...cached, pricePrecision: cached.pricePrecision ?? parsed.pricePrecision } : parsed;
     const asset = INSTRUMENTS.find(item => item.short === market.base);
     const oandaName = market.provider === 'oanda' ? OANDA_PAIRS[market.base + '/' + market.quote] : undefined;
     const name = market.name ?? (oandaName ? oandaName + ' · Oanda forex' : undefined) ?? asset?.name.replace(/ perpetual.*$/i, '') ?? market.base;
-    const forex = market.provider === 'oanda';
+    const forex = market.provider === 'oanda' || market.provider === 'backtest';
     const kind=market.type==='option'?(market.optionType==='move'?'MOVE':market.optionType==='put'?'Put':'Call')+' option':market.assetClass==='rwa'?'Tokenized stock/ETF · '+(market.type==='swap'?'Perpetual':'Spot'):market.assetClass==='commodity'?forex?'Spot · Commodity':'Tokenized commodity · '+(market.type==='swap'?'Perpetual':'Spot'):market.type === 'spot' ? forex ? 'Spot · Forex' : 'Spot · Crypto' : market.type === 'swap' ? forex ? 'Perpetual · Forex' : 'Perpetual · Crypto' : forex ? 'Futures · Forex' : 'Futures · Crypto';
     // Forex names already spell out the pair ("Euro / U.S. Dollar"); appending
     // the quote currency would duplicate it.
@@ -75,9 +93,46 @@ export function formatPrice(value: number) {
 export function compact(value: number) {
   return new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 }).format(value);
 }
+export function formatCompactVolume(value: number) {
+  const abs = Math.abs(value);
+  if (abs >= 1_000_000_000) return `${(value / 1_000_000_000).toFixed(2)} B`;
+  if (abs >= 1_000_000) return `${(value / 1_000_000).toFixed(2)} M`;
+  if (abs >= 1_000) return `${(value / 1_000).toFixed(2)} K`;
+  return Math.round(value).toLocaleString('en-US');
+}
+export function instrumentPrecision(symbol: string, value?: number): number {
+  const item = instrument(symbol);
+  if (typeof item.precision === 'number' && Number.isInteger(item.precision) && item.precision >= 0) {
+    return item.precision;
+  }
+  const mag = value !== undefined ? Math.abs(value) : 0;
+  return symbol === 'BTCUSD' ? 1 : symbol === 'XRPUSD' ? 3 : symbol === 'ADAUSD' || symbol === 'DOGEUSD' ? 4 : mag > 0 && mag < 1 ? 4 : 2;
+}
+export function instrumentMinMove(symbol: string): number {
+  const precision = instrumentPrecision(symbol);
+  return precision <= 0 ? 1 : Number((10 ** -precision).toFixed(Math.min(12, precision)));
+}
 export function formatInstrumentPrice(symbol: string, value: number) {
-  const precision = instrument(symbol).precision ?? (symbol === 'BTCUSD' ? 1 : symbol === 'XRPUSD' ? 3 : symbol === 'ADAUSD' || symbol === 'DOGEUSD' ? 4 : value > 0 && value < 1 ? 4 : 2);
+  const precision = instrumentPrecision(symbol, value);
   return value.toLocaleString('en-US', { minimumFractionDigits: precision, maximumFractionDigits: precision });
+}
+export function formatSignedInstrumentDelta(symbol: string, delta: number) {
+  const precision = instrumentPrecision(symbol, delta);
+  const absFormatted = Math.abs(delta).toLocaleString('en-US', { minimumFractionDigits: precision, maximumFractionDigits: precision });
+  if (delta > 0) return `+${absFormatted}`;
+  if (delta < 0) return `−${absFormatted}`;
+  return absFormatted;
+}
+export function formatTradingViewPriceParts(symbol: string, value: number): { main: string; pipette: string | null } {
+  const item = instrument(symbol);
+  const precision = instrumentPrecision(symbol, value);
+  const formatted = value.toLocaleString('en-US', { minimumFractionDigits: precision, maximumFractionDigits: precision });
+  const provider = item.market?.provider;
+  const hasPipette = (provider === 'oanda' || provider === 'backtest') && (precision === 5 || precision === 3) && formatted.includes('.');
+  if (hasPipette && formatted.length >= 2) {
+    return { main: formatted.slice(0, -1), pipette: formatted.slice(-1) };
+  }
+  return { main: formatted, pipette: null };
 }
 export const DEFAULT_LIVE_SYMBOL = DEFAULT_PROVIDER + ':BTC/USDT';
 export const DEFAULT_WORKSPACE: Workspace = {

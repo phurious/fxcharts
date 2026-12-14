@@ -1,7 +1,7 @@
 import ccxt, { type Dict, type Exchange, type Market, type Ticker } from 'ccxt';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { ENABLED_PROVIDERS, PROVIDERS, parseMarketKey, providerName, providerIntervals, marketDisplay, marketExpired, isDeltaProvider, deltaOptionNativeSymbol, type MarketRef } from '../lib/markets';
+import { adapterPricePrecision, ENABLED_PROVIDERS, PROVIDERS, parseMarketKey, providerName, providerIntervals, marketDisplay, marketExpired, isDeltaProvider, deltaOptionNativeSymbol, type MarketRef } from '../lib/markets';
 import {deltaProductMetadata,type DeltaProduct} from '../lib/delta-products';
 import { OANDA_PAIRS } from '../lib/forex-pairs';
 import type { Candle, Interval, Quote } from '../lib/types';
@@ -150,7 +150,7 @@ export function searchExchangeMarkets(query: string, provider: string, type: str
   const oandaMarkets: MarketRef[] = Object.keys(OANDA_PAIRS).map(pair => {
     const [base, quote] = pair.split('/');
     const commodity = base === 'XAU' || base === 'XAG';
-    return { key: 'oanda:' + pair, provider: 'oanda', exchangeSymbol: pair, base, quote, type: 'spot', pricePrecision: commodity ? 2 : quote === 'JPY' ? 3 : 5, intervals: providerIntervals('oanda'), name: OANDA_PAIRS[pair] + ' · Oanda forex', ...(commodity ? { assetClass: 'commodity' as const, assetKind: 'metal' as const } : {}) };
+    return { key: 'oanda:' + pair, provider: 'oanda', exchangeSymbol: pair, base, quote, type: 'spot', pricePrecision: adapterPricePrecision('oanda', base, quote) ?? 5, intervals: providerIntervals('oanda'), name: OANDA_PAIRS[pair] + ' · Oanda forex', ...(commodity ? { assetClass: 'commodity' as const, assetKind: 'metal' as const } : {}) };
   });
   const oandaHits: MarketRef[] = provider === 'oanda' || provider === 'all' ? oandaMarkets.filter(market => (type === 'all' || (type === 'rwa' ? market.assetClass === 'commodity' : market.type === type)) && (!term || [market.exchangeSymbol, market.base + market.quote, market.key, 'OANDA', 'FOREX', market.name ?? ''].some(value => value.toUpperCase().replace(/[\s/]/g, '').includes(term)))) : [];
   const buckets = targets.map(target => (state.catalogs.get(target.id)?.markets ?? []).filter(market => eligible(market)&&(type === 'all' || type==='rwa'&&['rwa','commodity'].includes(market.assetClass??'') || market.type === type) && (!term || [marketDisplay(market), target.id + ':' + marketDisplay(market),market.name??'',market.nativeId??'', market.base, names[market.base] ?? ''].some(value => value.toUpperCase().includes(term)))).slice(0, 30));

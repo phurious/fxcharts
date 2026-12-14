@@ -16,7 +16,7 @@ import { candlesInRange, cursorRectangle, drawingCalculations } from '@/lib/draw
 import { LEGACY_DRAWINGS } from '@/lib/drawing-geometry';
 import { AdvancedDrawing } from './advanced-drawing';
 import { candleAtTime } from '@/lib/chart-sync';
-import { compact, formatPrice, formatInstrumentPrice } from '@/lib/instruments';
+import { compact, formatPrice, formatInstrumentPrice, instrumentMinMove, instrumentPrecision } from '@/lib/instruments';
 import { candleDisplayData, PRICE_CHART_TYPES, PROFILE_CHART_TYPES } from '@/lib/chart-styles';
 import { AdvancedChartSeries } from './advanced-chart-series';
 import type { ProfileBar } from '@/lib/chart-profiles';
@@ -570,7 +570,10 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
       : props.chartType === 'baseline' ? api.addSeries(BaselineSeries, { baseValue: { type: 'price', price: props.candles[0]?.close ?? 0 }, topLineColor: palette.up, bottomLineColor: palette.down, topFillColor1: palette.up + '33', topFillColor2: palette.up + '08', bottomFillColor1: palette.down + '08', bottomFillColor2: palette.down + '33' })
       : props.chartType === 'area' ? api.addSeries(AreaSeries, { lineColor: palette.blue, topColor: palette.blue + '38', bottomColor: palette.blue + '02', lineWidth: 2 })
       : api.addSeries(LineSeries, { color: palette.blue, lineWidth: props.chartType === 'ticks' ? 1 : 2, pointMarkersVisible: props.chartType === 'line-markers' || props.chartType === 'ticks', pointMarkersRadius: props.chartType === 'ticks' ? 1.5 : 3, lineType: props.chartType === 'step-line' ? LineType.WithSteps : LineType.Simple });
-    base.applyOptions({ priceFormat: { type: 'custom', formatter: (price: number) => formatInstrumentPrice(props.symbol, price), minMove: props.symbol === 'XAUUSD' ? .001 : props.symbol === 'BTCUSD' ? .1 : props.symbol === 'ADAUSD' || props.symbol === 'DOGEUSD' ? 0.0001 : props.symbol === 'XRPUSD' ? 0.001 : 0.01 } });
+    const symbolPrecision = instrumentPrecision(props.symbol, props.candles.at(-1)?.close);
+    const symbolMinMove = instrumentMinMove(props.symbol);
+    const symbolPriceFormat = { type: 'custom' as const, formatter: (price: number) => formatInstrumentPrice(props.symbol, price), minMove: symbolMinMove };
+    base.applyOptions({ priceFormat: symbolPriceFormat });
     main.current = base;
     tradeMarkers.current = createSeriesMarkers(base, [], { autoScale: false, zOrder: 'top' });
     countdown.current = new CandleCountdownPrimitive(); base.attachPrimitive(countdown.current);
@@ -583,8 +586,13 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
       return values.length ? { ...info, priceRange: { minValue: Math.min(info.priceRange.minValue, ...values), maxValue: Math.max(info.priceRange.maxValue, ...values) } } : info;
     } });
     entries.current = [{ series: base as ISeriesApi<SeriesType>, kind: 'main' }];
-    function addLine(kind: string, color: string, pane = 0, dashed = false) {
-      const series = api.addSeries(LineSeries, { color, lineWidth: 1, lineStyle: dashed ? LineStyle.Dashed : LineStyle.Solid, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false }, pane);
+    function addLine(kind: string, color: string, pane = 0, dashed = false, customPrecision?: number) {
+      const pf = pane === 0
+        ? symbolPriceFormat
+        : customPrecision && customPrecision > 2
+          ? { type: 'price' as const, precision: customPrecision, minMove: Number((10 ** -customPrecision).toFixed(customPrecision)) }
+          : undefined;
+      const series = api.addSeries(LineSeries, { color, lineWidth: 1, lineStyle: dashed ? LineStyle.Dashed : LineStyle.Solid, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false, ...(pf ? { priceFormat: pf } : {}) }, pane);
       entries.current.push({ series: series as ISeriesApi<SeriesType>, kind });
       return series;
     }
@@ -606,9 +614,11 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
         series.createPriceLine({ price: 30, color: palette.rsiBand, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false });
       }
       if (indicator === 'MACD') {
-        const histogram = api.addSeries(HistogramSeries, { priceLineVisible: false, lastValueVisible: false, ...(style?.color ? { color: style.opacity != null ? withAlpha(style.color, style.opacity) : style.color } : {}) }, pane);
+        const macdPrec = Math.max(2, symbolPrecision);
+        const macdFormat = { type: 'price' as const, precision: macdPrec, minMove: Number((10 ** -macdPrec).toFixed(macdPrec)) };
+        const histogram = api.addSeries(HistogramSeries, { priceLineVisible: false, lastValueVisible: false, priceFormat: macdFormat, ...(style?.color ? { color: style.opacity != null ? withAlpha(style.color, style.opacity) : style.color } : {}) }, pane);
         entries.current.push({ series: histogram as ISeriesApi<SeriesType>, kind: 'macd-histogram' });
-        addLine('macd-line', style?.color ?? palette.blue, pane); addLine('macd-signal', style?.color ?? palette.macdSignal, pane++);
+        addLine('macd-line', style?.color ?? palette.blue, pane, false, macdPrec); addLine('macd-signal', style?.color ?? palette.macdSignal, pane++, false, macdPrec);
       }
     }
     customScriptAnchors.current.clear();
@@ -629,7 +639,20 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
         const override = styleForPlot(instanceStyle, plot.id);
         const baseColor = override?.color ?? plot.color ?? DEFAULT_INDICATOR_COLOR;
         const color = override?.opacity != null ? withAlpha(baseColor, override.opacity) : baseColor;
-        const options = { color, lastValueVisible: false, priceLineVisible: plot.trackprice === true, visible: !props.indicatorsHidden };
+        let maxAbs = 0;
+        if (plotPane > 0) {
+          for (const pt of plot.data) {
+            const v = Math.abs(pt.value ?? pt.close ?? 0);
+            if (Number.isFinite(v) && v > maxAbs) maxAbs = v;
+          }
+        }
+        const subPrec = plotPane > 0 && maxAbs > 0 && maxAbs < 1 ? Math.max(5, symbolPrecision) : undefined;
+        const plotPriceFormat = plotPane === 0
+          ? symbolPriceFormat
+          : subPrec
+            ? { type: 'price' as const, precision: subPrec, minMove: Number((10 ** -subPrec).toFixed(subPrec)) }
+            : undefined;
+        const options = { color, lastValueVisible: false, priceLineVisible: plot.trackprice === true, visible: !props.indicatorsHidden, ...(plotPriceFormat ? { priceFormat: plotPriceFormat } : {}) };
         const width = (override?.lineWidth ?? plot.width ?? 1) as 1 | 2 | 3 | 4;
         const lineTypeOverride = override?.lineType ?? (plot.style.startsWith('step') ? 'step' : 'line');
         const series = plot.style === 'histogram' || plot.style === 'columns' || lineTypeOverride === 'histogram' ? api.addSeries(HistogramSeries, { ...options, base: plot.histbase ?? 0 }, plotPane)

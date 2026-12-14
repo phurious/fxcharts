@@ -2204,6 +2204,7 @@ export function WorkspaceApp({
               <SymbolDetails
                 symbol={w.symbol}
                 quote={quote}
+                candles={market.data?.candles}
                 mode={w.mode}
                 onLayouts={() => setDialog("layouts")}
                 onNotes={() => openPanel("notes")}

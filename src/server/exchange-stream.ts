@@ -20,7 +20,18 @@ const root = globalThis as typeof globalThis & { firstchartviewStreamSessions?: 
 const sessions = root.firstchartviewStreamSessions ??= new Map<string, Session>();
 
 function sameQuote(a: Partial<Quote>, b: Partial<Quote>): boolean {
-  return a.price === b.price && a.bid === b.bid && a.ask === b.ask && a.volume === b.volume;
+  return (
+    a.price === b.price &&
+    a.bid === b.bid &&
+    a.ask === b.ask &&
+    a.volume === b.volume &&
+    a.open === b.open &&
+    a.high === b.high &&
+    a.low === b.low &&
+    a.avgVolume30d === b.avgVolume30d &&
+    a.low52w === b.low52w &&
+    a.high52w === b.high52w
+  );
 }
 
 function sameCandle(a: Candle, b: Candle): boolean {
