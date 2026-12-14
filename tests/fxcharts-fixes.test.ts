@@ -253,6 +253,15 @@ describe('5-decimal Forex price precision & TradingView pipette formatting', () 
     expect(formatTradingViewPriceParts('oanda:EUR/USD', 1.07808)).toEqual({ main: '1.0780', pipette: '8' });
     expect(formatTradingViewPriceParts('oanda:USD/JPY', 152.345)).toEqual({ main: '152.34', pipette: '5' });
 
+    // Stale lower cached precision cannot downgrade canonical 5-decimal FX precision
+    registerMarket({ ...parsed, pricePrecision: 2 });
+    expect(instrument('oanda:EUR/USD').precision).toBe(5);
+
+    const { roundMid } = await import('../src/server/oanda');
+    const { formatPipSpread } = await import('../src/lib/instruments');
+    expect(roundMid('EUR/USD', 1.07789, 1.07802)).toBe(1.07796);
+    expect(formatPipSpread('oanda:EUR/USD', 1.07788, 1.07802)).toBe('1.4');
+
     // Every single pipette tick (e.g. 1.07808 -> 1.07809) now produces a live tick update instead of collapsing to "1.08"
     const t0 = nextPriceTick(null, 'oanda:EUR/USD', 1.07808, 'live:5');
     const t1 = nextPriceTick(t0, 'oanda:EUR/USD', 1.07809, 'live:5');
@@ -260,5 +269,84 @@ describe('5-decimal Forex price precision & TradingView pipette formatting', () 
     expect(t1.display).toBe('1.07809');
     expect(t1.direction).toBe('up');
     expect(t1.sequence).toBe(1);
+  });
+});
+
+describe('Unbounded Pine indicator candles (>5000 bars), removable Volume, seconds intervals, & LAN origin', () => {
+  it('executes Pine indicators on >5000 candles (6500 bars) with no candle limit', async () => {
+    const { NextRequest } = await import('next/server');
+    const { POST } = await import('../src/app/api/pine/run/route');
+    const { MAX_PINE_BARS } = await import('../src/server/pine-worker');
+    const { MAX_CUSTOM_SCRIPT_BARS } = await import('../src/lib/customScript');
+
+    expect(MAX_PINE_BARS).toBe(Number.POSITIVE_INFINITY);
+    expect(MAX_CUSTOM_SCRIPT_BARS).toBe(Number.POSITIVE_INFINITY);
+
+    const bars = Array.from({ length: 6500 }, (_, i) => {
+      const c = Number((1.075 + Math.sin(i / 40) * 0.002).toFixed(5));
+      return { time: 1_796_000_000 + i * 60, open: c, high: Number((c + 0.00015).toFixed(5)), low: Number((c - 0.00015).toFixed(5)), close: c, volume: 25 + (i % 40) };
+    });
+
+    const req = new NextRequest('http://192.168.2.23:8086/api/pine/run', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ scriptId: 'ema', bars, symbol: 'oanda:EUR/USD', timeframe: '1', inputs: {} }),
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(200);
+    const body = await res.json() as { bars: number; plots: { data: { time: number }[] }[] };
+    expect(body.bars).toBe(6500);
+    expect(body.plots.length).toBeGreaterThan(0);
+    expect(body.plots[0].data.length).toBe(6481); // 6500 minus 19 warmup bars for EMA(20)
+    expect(body.plots[0].data.at(-1)?.time).toBe(bars.at(-1)!.time);
+  });
+
+  it('keeps seconds (1S/5S/15S/30S) distinct from minutes (1/5/15/30), allows showVolume=false, and accepts LAN hosts', async () => {
+    const { backtestTf } = await import('../src/server/backtest');
+    const { intervalChoices, intervalLabel, intervalDescription, isSecondsInterval } = await import('../src/lib/timeframes');
+    const { isLocalOrLanHostname } = await import('../src/server/http');
+
+    expect(backtestTf('1S')).toBe('S1');
+    expect(backtestTf('15S')).toBe('S15');
+    expect(backtestTf('1')).toBe('M1');
+    expect(backtestTf('15')).toBe('M15');
+    expect(isSecondsInterval('15S')).toBe(true);
+    expect(isSecondsInterval('15')).toBe(false);
+    expect(intervalLabel('15S')).toBe('15s');
+    expect(intervalLabel('15')).toBe('15m');
+    expect(intervalDescription('15S')).toBe('15 seconds');
+    expect(intervalDescription('15')).toBe('15 minutes');
+
+    const btChoices = intervalChoices('15', [], 'backtest').map(c => c.value);
+    expect(btChoices).toContain('1S');
+    expect(btChoices).toContain('15S');
+    expect(btChoices).toContain('1');
+    expect(btChoices).toContain('15');
+
+    const removedVol = parseWorkspace({ ...DEFAULT_WORKSPACE, showVolume: false });
+    expect(removedVol.showVolume).toBe(false);
+
+    const { chartPalette } = await import('../src/components/chart');
+    const hexRgb = (hex: string) => [1, 3, 5].map(i => Number.parseInt(hex.slice(i, i + 2), 16));
+    const contrastRatioToText = (bgHex: string, textHex: string, colorHex: string) => {
+      const bg = hexRgb(bgHex), txt = hexRgb(textHex), col = hexRgb(colorHex);
+      return [0, 1, 2].reduce((sum, k) => sum + Math.abs(col[k] - bg[k]) / Math.abs(txt[k] - bg[k]), 0) / 3;
+    };
+    const light = chartPalette('light');
+    const dark = chartPalette('dark');
+    expect(light.grid).toBe('#c4c9cf');
+    expect(dark.grid).toBe('#31353f');
+    const lightGain = contrastRatioToText(light.background, light.text, light.grid) - contrastRatioToText(light.background, light.text, '#dce0e5');
+    const darkGain = contrastRatioToText(dark.background, dark.text, dark.grid) - contrastRatioToText(dark.background, dark.text, '#1e222d');
+    expect(lightGain).toBeGreaterThan(0.095);
+    expect(lightGain).toBeLessThan(0.105);
+    expect(darkGain).toBeGreaterThan(0.095);
+    expect(darkGain).toBeLessThan(0.105);
+
+    expect(isLocalOrLanHostname('192.168.2.23')).toBe(true);
+    expect(isLocalOrLanHostname('10.0.0.5')).toBe(true);
+    expect(isLocalOrLanHostname('127.0.0.1')).toBe(true);
+    expect(isLocalOrLanHostname('fxskynet')).toBe(true);
+    expect(isLocalOrLanHostname('evil.example.com')).toBe(false);
   });
 });

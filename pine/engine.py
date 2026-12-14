@@ -38,11 +38,10 @@ from .transpiler import (
     _apply_alpha, _from_gradient, _parse_color, compile_source,
 )
 
-# Hard execution bounds (design spec §5).
-MAX_BARS = 50_000
-# TradingView allows scripts roughly 20s of compute; drawing-heavy demos
-# legitimately need more than a few seconds in an interpreted engine.
-TIMEOUT_SECONDS = 30.0
+# Unbounded candle execution (kept as Optional[int] export for compatibility).
+MAX_BARS = None
+# Allow large multi-thousand-bar indicator runs to complete cleanly.
+TIMEOUT_SECONDS = 120.0
 
 # ---------------------------------------------------------------------------
 # Compile / code-object caches.
@@ -748,7 +747,7 @@ def run_on_bars(bars, *, source=None, inputs=None, compiled=None,
     payload) must be supplied.  Returns the wire payload dict; Pine errors
     become ``errors`` records rather than exceptions.
     """
-    if len(bars) > MAX_BARS:
+    if MAX_BARS is not None and len(bars) > MAX_BARS:
         bars = bars[-MAX_BARS:]
     n = len(bars)
 
@@ -838,7 +837,7 @@ def run(*, candles_service, symbol, interval, to, count, basis="mid",
     loaded.  Any bar-fetch failure degrades to an empty payload rather than
     raising, keeping the endpoint 200-only for script issues.
     """
-    count = max(1, min(int(count), MAX_BARS))
+    count = max(1, int(count) if MAX_BARS is None else min(int(count), MAX_BARS))
     data = candles_service.get_candles(symbol, interval, int(to), count, basis)
     bars = data.get("bars", []) if isinstance(data, dict) else []
     payload = run_on_bars(bars, source=source, inputs=inputs,

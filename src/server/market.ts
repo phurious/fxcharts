@@ -1,4 +1,4 @@
-import { LIVE_INSTRUMENTS, instrument } from '../lib/instruments';
+import { DELTA_INSTRUMENTS, LIVE_INSTRUMENTS, instrument } from '../lib/instruments';
 import { demoCandles, demoQuotes } from '../lib/demo';
 import type { Candle, FeedMode, Interval, Quote } from '../lib/types';
 import { getDeltaCandles, getDeltaQuotes } from './delta-market';
@@ -74,14 +74,18 @@ export function decodeKrakenQuotes(result: Record<string, Ticker>): Quote[] {
 }
 export async function getQuotes(mode: FeedMode, selectedSymbol?: string, watched: string[] = []): Promise<Quote[]> {
   if (mode === 'demo') return demoQuotes();
-  const qualified = [...new Set([...(selectedSymbol ? [selectedSymbol] : []), ...watched])].filter(symbol => {
+  const requested = [...new Set([...(selectedSymbol ? [selectedSymbol] : []), ...watched])];
+  const requestedSet = new Set(requested);
+  const needKraken = requested.length === 0 || LIVE_INSTRUMENTS.some(i => requestedSet.has(i.symbol));
+  const needDelta = requested.length === 0 || DELTA_INSTRUMENTS.some(i => requestedSet.has(i.symbol));
+  const qualified = requested.filter(symbol => {
     const parsed = parseMarketKey(symbol);
     return !!parsed && parsed.provider !== 'backtest' && parsed.provider !== 'oanda';
   });
-  const oandaMarkets = [...new Set([...(selectedSymbol ? [selectedSymbol] : []), ...watched])].filter(symbol => parseMarketKey(symbol)?.provider === 'oanda');
+  const oandaMarkets = requested.filter(symbol => parseMarketKey(symbol)?.provider === 'oanda');
   const results = await Promise.allSettled([
-    kraken<Record<string, Ticker>>(`Ticker?pair=${LIVE_INSTRUMENTS.map(i => i.pair).join(',')}`).then(decodeKrakenQuotes),
-    getDeltaQuotes(),
+    ...(needKraken ? [kraken<Record<string, Ticker>>(`Ticker?pair=${LIVE_INSTRUMENTS.map(i => i.pair).join(',')}`).then(decodeKrakenQuotes)] : []),
+    ...(needDelta ? [getDeltaQuotes()] : []),
     ...qualified.map(async symbol => {const {getExchangeQuote}=await import('./exchange-data');return [await getExchangeQuote(symbol)];}),
   ]);
   const oandaResults = await Promise.allSettled(oandaMarkets.map(async symbol => {
@@ -105,7 +109,13 @@ export async function getQuotes(mode: FeedMode, selectedSymbol?: string, watched
   }));
   const quotes = results.flatMap(result => result.status === 'fulfilled' ? result.value : []).concat(oandaResults.flatMap(result => result.status === 'fulfilled' ? result.value : []), backtestResults.flatMap(result => result.status === 'fulfilled' ? result.value : []));
   if (!quotes.length || selectedSymbol && !quotes.some(quote => quote.symbol === selectedSymbol)) {
-    const failed = results.find(result => result.status === 'rejected');
+    const selectedProvider = selectedSymbol ? parseMarketKey(selectedSymbol)?.provider : undefined;
+    const prioritized = selectedProvider === 'oanda'
+      ? [...oandaResults, ...results]
+      : selectedProvider === 'backtest'
+        ? [...backtestResults, ...results]
+        : [...results, ...oandaResults, ...backtestResults];
+    const failed = prioritized.find(result => result.status === 'rejected');
     throw new Error(failed?.status === 'rejected' ? String(failed.reason?.message ?? failed.reason) : `No live quote for ${selectedSymbol}`);
   }
   return quotes;

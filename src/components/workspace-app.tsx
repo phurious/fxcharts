@@ -473,8 +473,8 @@ export function WorkspaceApp({
   );
   // Backtest archive serves only its exact DuckDB frames (seconds vs minutes); Oanda aggregates composite frames.
   const availableInterval = (value: Interval) => providerId === 'backtest'
-    ? Object.hasOwn(providerFrames, timeframeCode(value)) || seconds && Object.hasOwn(providerFrames, Number(value) + 's') ? value : null
-    : sourceInterval(providerFrames, value, seconds);
+    ? (Object.hasOwn(providerFrames, timeframeCode(value)) ? value : null)
+    : sourceInterval(providerFrames, value);
   const workerHealthy =
     alerts.worker.heartbeat !== null &&
     Date.now() - alerts.worker.heartbeat < 45000;
@@ -810,7 +810,7 @@ export function WorkspaceApp({
       const fresh = alerts.events.find((e) => !lastEvents.current!.has(e.id));
       if (fresh)
         notify(
-          `Price alert: ${fresh.symbol} at $${formatPrice(fresh.price)} (${fresh.mode})`,
+          `Price alert: ${fresh.symbol} at ${formatInstrumentPrice(fresh.symbol, fresh.price)} (${fresh.mode})`,
         );
     }
     lastEvents.current = new Set(alerts.events.map((e) => e.id));
@@ -1095,9 +1095,8 @@ export function WorkspaceApp({
     const intervalSupported = !target.market || !nextFrames
       ? true
       : exactAdapter
-        ? Object.hasOwn(nextFrames, timeframeCode(w.interval)) ||
-          (nextSeconds && Object.hasOwn(nextFrames, Number(w.interval) + 's'))
-        : !!sourceInterval(nextFrames, w.interval, nextSeconds);
+        ? Object.hasOwn(nextFrames, timeframeCode(w.interval))
+        : !!sourceInterval(nextFrames, w.interval);
     patch({
       symbol,
       mode: "live",
@@ -2489,6 +2488,8 @@ export function WorkspaceApp({
           onViewStrategy={document => { setDialog(null); setPublishedView(null); setEditingCustomScriptId(null); setCustomScriptOpen(true); requestAnimationFrame(() => setEditingCustomScriptId(document.id)); }}
           onNewScript={() => { setDialog(null); setPublishedView(null); setEditingCustomScriptId(null); setCustomScriptOpen(true); }}
           selected={w.indicators}
+          showVolume={w.showVolume}
+          onToggleVolume={() => patch({ showVolume: !w.showVolume })}
           settings={w.indicatorSettings}
           onSettings={(indicatorSettings) => patch({ indicatorSettings })}
           locked={!!w.indicatorsLocked}

@@ -28,11 +28,14 @@ import {
   formatCompactVolume,
   formatPrice,
   formatInstrumentPrice,
+  formatPipSpread,
   formatSignedInstrumentDelta,
   formatTradingViewPriceParts,
   instrument,
+  isForexMarketOpen,
   supportsLiveData,
 } from "@/lib/instruments";
+import { nextPriceTick } from "@/lib/price-ticks";
 import type {
   AlertEvent,
   AlertRule,
@@ -158,16 +161,16 @@ export function Screener({
                     <small>{instrument(q.symbol).name}</small>
                   </button>
                 </td>
-                <td>{formatPrice(q.price)}</td>
+                <td>{formatInstrumentPrice(q.symbol, q.price)}</td>
                 <td className={q.change >= 0 ? "positive" : "negative"}>
                   {q.changeAvailable === false
                     ? "—"
                     : `${q.change >= 0 ? "+" : ""}${q.change.toFixed(2)}%`}
                 </td>
                 <td>
-                  {q.rangeAvailable === false ? "—" : formatPrice(q.high)}
+                  {q.rangeAvailable === false ? "—" : formatInstrumentPrice(q.symbol, q.high)}
                 </td>
-                <td>{q.rangeAvailable === false ? "—" : formatPrice(q.low)}</td>
+                <td>{q.rangeAvailable === false ? "—" : formatInstrumentPrice(q.symbol, q.low)}</td>
                 <td>
                   {q.volumeAvailable === false ? "—" : compact(q.volume)}{" "}
                   {instrument(q.symbol).short}
@@ -322,7 +325,7 @@ export function MarketIntelligence({
                 {intel.book.bids.slice(0, 14).map((row) => (
                   <div className="book-row bid" key={row.price}>
                     <i style={{ width: (row.total / best) * 100 + "%" }} />
-                    <strong>{formatPrice(row.price)}</strong>
+                    <strong>{formatInstrumentPrice(symbol, row.price)}</strong>
                     <span>{readable(row.amount, 6)}</span>
                   </div>
                 ))}
@@ -336,13 +339,13 @@ export function MarketIntelligence({
                 {intel.book.asks.slice(0, 14).map((row) => (
                   <div className="book-row ask" key={row.price}>
                     <i style={{ width: (row.total / best) * 100 + "%" }} />
-                    <strong>{formatPrice(row.price)}</strong>
+                    <strong>{formatInstrumentPrice(symbol, row.price)}</strong>
                     <span>{readable(row.amount, 6)}</span>
                   </div>
                 ))}
               </div>
               <div className="book-spread">
-                Spread {formatPrice(intel.book.spread ?? 0)} ·{" "}
+                Spread {formatInstrumentPrice(symbol, intel.book.spread ?? 0)} ·{" "}
                 {readable(intel.book.percentage, 3)}%
               </div>
             </>
@@ -403,7 +406,7 @@ export function MarketIntelligence({
                             : ""
                       }
                     >
-                      {formatPrice(trade.price)}
+                      {formatInstrumentPrice(symbol, trade.price)}
                     </td>
                     <td>{readable(trade.amount, 6)}</td>
                     <td>
@@ -486,7 +489,7 @@ export function MarketIntelligence({
                 label="Mark price"
                 value={
                   intel.derivatives.markPrice
-                    ? formatPrice(intel.derivatives.markPrice)
+                    ? formatInstrumentPrice(symbol, intel.derivatives.markPrice)
                     : "—"
                 }
               />
@@ -494,7 +497,7 @@ export function MarketIntelligence({
                 label="Index price"
                 value={
                   intel.derivatives.indexPrice
-                    ? formatPrice(intel.derivatives.indexPrice)
+                    ? formatInstrumentPrice(symbol, intel.derivatives.indexPrice)
                     : "—"
                 }
               />
@@ -607,7 +610,7 @@ export function MarketIntelligence({
                     comparison
                       .filter((row) => row.bid)
                       .sort((a, b) => (b.bid ?? 0) - (a.bid ?? 0))[0]
-                      ? `${comparison.filter((row) => row.bid).sort((a, b) => (b.bid ?? 0) - (a.bid ?? 0))[0].provider} · ${formatPrice(comparison.filter((row) => row.bid).sort((a, b) => (b.bid ?? 0) - (a.bid ?? 0))[0].bid ?? 0)}`
+                      ? `${comparison.filter((row) => row.bid).sort((a, b) => (b.bid ?? 0) - (a.bid ?? 0))[0].provider} · ${formatInstrumentPrice(symbol, comparison.filter((row) => row.bid).sort((a, b) => (b.bid ?? 0) - (a.bid ?? 0))[0].bid ?? 0)}`
                       : "—"
                   }
                 />
@@ -619,7 +622,7 @@ export function MarketIntelligence({
                       .sort(
                         (a, b) => (a.ask ?? Infinity) - (b.ask ?? Infinity),
                       )[0]
-                      ? `${comparison.filter((row) => row.ask).sort((a, b) => (a.ask ?? Infinity) - (b.ask ?? Infinity))[0].provider} · ${formatPrice(comparison.filter((row) => row.ask).sort((a, b) => (a.ask ?? Infinity) - (b.ask ?? Infinity))[0].ask ?? 0)}`
+                      ? `${comparison.filter((row) => row.ask).sort((a, b) => (a.ask ?? Infinity) - (b.ask ?? Infinity))[0].provider} · ${formatInstrumentPrice(symbol, comparison.filter((row) => row.ask).sort((a, b) => (a.ask ?? Infinity) - (b.ask ?? Infinity))[0].ask ?? 0)}`
                       : "—"
                   }
                 />
@@ -663,7 +666,7 @@ export function MarketIntelligence({
                             ? "Future"
                             : "Spot"}
                       </td>
-                      <td>{formatPrice(row.price)}</td>
+                      <td>{formatInstrumentPrice(row.symbol, row.price)}</td>
                       <td>
                         {row.bid && row.ask
                           ? readable(
@@ -1026,7 +1029,7 @@ export function LiveScreener({
                     </button>
                   </td>
                   <td>{row.provider}</td>
-                  <td>{formatPrice(row.price)}</td>
+                  <td>{formatInstrumentPrice(row.symbol, row.price)}</td>
                   <td className={row.change >= 0 ? "positive" : "negative"}>
                     {row.change.toFixed(2)}%
                   </td>
@@ -1616,7 +1619,7 @@ export function ExchangeTrading({
                 </span>
                 <span>
                   {preview.price
-                    ? `${formatPrice(preview.price)} · est. ${formatPrice(preview.estimatedNotional ?? 0)}`
+                    ? `${formatInstrumentPrice(symbol, preview.price)} · est. ${formatPrice(preview.estimatedNotional ?? 0)}`
                     : "Market order · quote at execution"}
                 </span>
                 {preview.executionEnabled ? (
@@ -1756,7 +1759,7 @@ export function AlertList({
               a.metric === "new_low" ||
               a.metric === "exchange_outage"
                 ? "Watching"
-                : `${conditionLabel(a.condition)} ${formatPrice(a.target)}`}
+                : `${conditionLabel(a.condition)} ${a.metric === "price" ? formatInstrumentPrice(a.symbol, a.target) : formatPrice(a.target)}`}
             </span>
             <small>
               {a.mode === "demo"
@@ -1784,9 +1787,9 @@ export function AlertList({
               <span>
                 <strong>{e.symbol}</strong> {alertMetricLabel(e.metric)}{" "}
                 {conditionLabel(e.condition).toLowerCase()}{" "}
-                {formatPrice(e.target)}
+                {e.metric === "price" ? formatInstrumentPrice(e.symbol, e.target) : formatPrice(e.target)}
                 <small>
-                  Observed {formatPrice(e.price)} · {e.mode} ·{" "}
+                  Observed {formatInstrumentPrice(e.symbol, e.price)} · {e.mode} ·{" "}
                   {new Date(e.createdAt).toLocaleString()}
                 </small>
               </span>
@@ -2127,10 +2130,19 @@ export function Watchlist({
     </div>
   );
 }
-function TvPipettePrice({ symbol, value }: { symbol: string; value: number }) {
+function TvPipettePrice({ symbol, value, source }: { symbol: string; value: number; source?: string }) {
+  const [tick, setTick] = useState(() => (source ? nextPriceTick(null, symbol, value, source) : null));
+  const next = source ? nextPriceTick(tick, symbol, value, source) : null;
+  if (source && next !== tick) setTick(next);
   const { main, pipette } = formatTradingViewPriceParts(symbol, value);
+  const flashClass = next && next.sequence > 0 ? ` tick-${next.direction}` : "";
   return (
-    <span className="tv-pipette-value">
+    <span
+      key={next ? `${source}:${next.sequence}` : undefined}
+      className={`tv-pipette-value${flashClass}`}
+      data-tick-direction={next?.direction}
+      data-tick-sequence={next?.sequence}
+    >
       {main}
       {pipette !== null && <sup className="tv-pipette">{pipette}</sup>}
     </span>
@@ -2200,6 +2212,8 @@ export function SymbolDetails({
     ? clampPct((quote.volume / Math.max(quote.volume + avgVol, 1)) * 100)
     : null;
 
+  const forexOpen = i.market?.provider === "oanda" ? isForexMarketOpen() : true;
+  const statusDotClass = mode === "demo" || i.market?.provider === "backtest" || !forexOpen ? "gray-dot" : "green";
   const statusText = mode === "demo"
     ? "Sample market snapshot"
     : marketExpired(i.market)
@@ -2207,7 +2221,7 @@ export function SymbolDetails({
       : i.market?.type === "option"
         ? "Delta option contract"
         : i.market?.provider === "oanda"
-          ? "Market open"
+          ? (forexOpen ? "Market open" : "Market closed")
           : i.market?.provider === "backtest"
             ? "Historical archive"
             : i.market?.assetClass === "rwa"
@@ -2246,36 +2260,43 @@ export function SymbolDetails({
       </h3>
       <p className="instrument-kind">{kindLabel}</p>
 
-      <div className={`details-price tv-hero-price ${toneClass}`} data-testid="details-price">
-        {quote ? <TvPipettePrice symbol={symbol} value={quote.price} /> : <span>—</span>}
-        <small>{i.quoteCurrency ?? "USD"}</small>
+      <div className="tv-hero-quote-line">
+        <div className={`details-price tv-hero-price ${toneClass}`} data-testid="details-price">
+          {quote ? <TvPipettePrice symbol={symbol} value={quote.price} source={`${mode}:hero`} /> : <span>—</span>}
+          <small>{i.quoteCurrency ?? "USD"}</small>
+        </div>
+
+        <div className={`details-change tv-details-change ${toneClass}`} data-testid="details-change">
+          {quote && quote.changeAvailable !== false ? (
+            <>
+              <span>{formatSignedInstrumentDelta(symbol, delta)}</span>
+              <span>{quote.change > 0 ? `+${quote.change.toFixed(2)}%` : quote.change < 0 ? `−${Math.abs(quote.change).toFixed(2)}%` : "0.00%"}</span>
+            </>
+          ) : quote ? (
+            "24h change unavailable"
+          ) : (
+            "Waiting for data"
+          )}
+        </div>
       </div>
 
-      <div className={`details-change tv-details-change ${toneClass}`} data-testid="details-change">
-        {quote && quote.changeAvailable !== false ? (
-          <>
-            <span>{formatSignedInstrumentDelta(symbol, delta)}</span>
-            <span>{quote.change > 0 ? `+${quote.change.toFixed(2)}%` : quote.change < 0 ? `−${Math.abs(quote.change).toFixed(2)}%` : "0.00%"}</span>
-          </>
-        ) : quote ? (
-          "24h change unavailable"
-        ) : (
-          "Waiting for data"
-        )}
-      </div>
-
-      <p className="market-open tv-market-open">
-        <span className="status-dot green" />
+      <p className={`market-open tv-market-open ${statusDotClass === "green" ? "open" : "closed"}`}>
+        <span className={`status-dot ${statusDotClass}`} />
         <span>{statusText}</span>
       </p>
 
       {quote?.bid !== undefined && quote?.ask !== undefined && (
         <div className="tv-bid-ask-row" data-testid="details-bid-ask">
           <span className="tv-quote-pill bid" title={`Bid ${formatInstrumentPrice(symbol, quote.bid)}`}>
-            <TvPipettePrice symbol={symbol} value={quote.bid} />
+            <em className="tv-pill-side">Bid</em>
+            <TvPipettePrice symbol={symbol} value={quote.bid} source={`${mode}:bid`} />
+          </span>
+          <span className="tv-spread-chip" title="Bid / Ask spread">
+            {formatPipSpread(symbol, quote.bid, quote.ask)}
           </span>
           <span className="tv-quote-pill ask" title={`Ask ${formatInstrumentPrice(symbol, quote.ask)}`}>
-            <TvPipettePrice symbol={symbol} value={quote.ask} />
+            <em className="tv-pill-side">Ask</em>
+            <TvPipettePrice symbol={symbol} value={quote.ask} source={`${mode}:ask`} />
           </span>
         </div>
       )}

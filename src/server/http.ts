@@ -20,8 +20,20 @@ export function requestOrigin(request: Request) {
     if (canonical.host !== expected.host) throw new HttpError('Untrusted host', 403);
     return canonical.origin;
   }
-  if (!['127.0.0.1', 'localhost', '[::1]'].includes(expected.hostname)) throw new HttpError('Only local workspace requests are allowed', 403);
+  if (!isLocalOrLanHostname(expected.hostname)) throw new HttpError('Only local workspace requests are allowed', 403);
   return expected.origin;
+}
+export function isLocalOrLanHostname(hostname: string): boolean {
+  const lower = hostname.toLowerCase();
+  if (lower === 'localhost' || lower === '[::1]' || lower === '::1' || lower.endsWith('.local') || lower.endsWith('.lan')) return true;
+  // Single-label LAN hostnames (e.g. fxskynet) contain no public TLD dot.
+  if (/^[a-z0-9][a-z0-9-]{0,62}$/i.test(lower)) return true;
+  const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(lower);
+  if (!ipv4) return false;
+  const octets = ipv4.slice(1).map(Number);
+  if (octets.some(n => n > 255)) return false;
+  const [a, b] = octets;
+  return a === 127 || a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31);
 }
 export function requireSameOrigin(request: Request) {
   const expected = requestOrigin(request);

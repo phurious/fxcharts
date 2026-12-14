@@ -48,18 +48,23 @@ export const INDICATOR_INFO = {
 } as const;
 const marketDetails = new Map<string, MarketRef>();
 export function registerMarket(market: MarketRef) {
-  if (!parseMarketKey(market.key)) return;
+  const parsed = parseMarketKey(market.key);
+  if (!parsed) return;
+  const isForexAdapter = parsed.provider === 'oanda' || parsed.provider === 'backtest';
   const previous = marketDetails.get(market.key);
+  const canonicalPrecision = isForexAdapter
+    ? (parsed.pricePrecision ?? market.pricePrecision ?? previous?.pricePrecision)
+    : (market.pricePrecision ?? previous?.pricePrecision ?? parsed.pricePrecision);
   const merged: MarketRef = previous
     ? {
         ...previous,
         ...market,
-        pricePrecision: market.pricePrecision ?? previous.pricePrecision,
+        pricePrecision: canonicalPrecision,
         name: market.name ?? previous.name,
         assetClass: market.assetClass ?? previous.assetClass,
         assetKind: market.assetKind ?? previous.assetKind,
       }
-    : market;
+    : { ...market, pricePrecision: canonicalPrecision };
   marketDetails.set(market.key, merged);
   if (typeof window !== 'undefined' && JSON.stringify(previous) !== JSON.stringify(merged)) {
     window.dispatchEvent(new CustomEvent('firstchartview-market-metadata', { detail: { symbol: market.key } }));
@@ -71,7 +76,11 @@ export function instrument(symbol: string): MarketInstrument {
   const parsed = parseMarketKey(symbol);
   if (parsed) {
     const cached = marketDetails.get(symbol);
-    const market: MarketRef = cached ? { ...parsed, ...cached, pricePrecision: cached.pricePrecision ?? parsed.pricePrecision } : parsed;
+    const isForexAdapter = parsed.provider === 'oanda' || parsed.provider === 'backtest';
+    const pricePrecision = isForexAdapter
+      ? (parsed.pricePrecision ?? cached?.pricePrecision)
+      : (cached?.pricePrecision ?? parsed.pricePrecision);
+    const market: MarketRef = cached ? { ...parsed, ...cached, pricePrecision } : parsed;
     const asset = INSTRUMENTS.find(item => item.short === market.base);
     const oandaName = market.provider === 'oanda' ? OANDA_PAIRS[market.base + '/' + market.quote] : undefined;
     const name = market.name ?? (oandaName ? oandaName + ' · Oanda forex' : undefined) ?? asset?.name.replace(/ perpetual.*$/i, '') ?? market.base;
@@ -133,6 +142,30 @@ export function formatTradingViewPriceParts(symbol: string, value: number): { ma
     return { main: formatted.slice(0, -1), pipette: formatted.slice(-1) };
   }
   return { main: formatted, pipette: null };
+}
+export function formatPipSpread(symbol: string, bid: number, ask: number): string {
+  const item = instrument(symbol);
+  const raw = Math.max(0, ask - bid);
+  const isAdapter = item.market?.provider === 'oanda' || item.market?.provider === 'backtest';
+  if (symbol === 'XAUUSD' || (isAdapter && (item.precision === 3 || item.market?.quote === 'JPY'))) {
+    return (raw * 100).toFixed(1);
+  }
+  if (isAdapter && item.precision === 5) {
+    return (raw * 10000).toFixed(1);
+  }
+  if (isAdapter && item.precision === 4) {
+    return (raw * 1000).toFixed(1);
+  }
+  return formatInstrumentPrice(symbol, raw);
+}
+export function isForexMarketOpen(nowMs = Date.now()): boolean {
+  const d = new Date(nowMs);
+  const day = d.getUTCDay(); // 0 = Sun, 5 = Fri, 6 = Sat
+  const hour = d.getUTCHours();
+  if (day === 6) return false;
+  if (day === 0 && hour < 21) return false;
+  if (day === 5 && hour >= 22) return false;
+  return true;
 }
 export const DEFAULT_LIVE_SYMBOL = DEFAULT_PROVIDER + ':BTC/USDT';
 export const DEFAULT_WORKSPACE: Workspace = {

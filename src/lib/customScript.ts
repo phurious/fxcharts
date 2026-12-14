@@ -4,13 +4,13 @@ import { publicationId, type PublishedReference } from './publications';
 
 // Custom strategy execution is intentionally limited to the built-in manifests
 // below. Arbitrary source text is never evaluated in Community edition.
-export const MAX_CUSTOM_SCRIPT_SOURCE = 20_000;
-export const MAX_CUSTOM_SCRIPT_BARS = 5_000;
-export const MAX_CUSTOM_SCRIPT_DOCUMENTS = 50;
-export const MAX_CUSTOM_SCRIPT_INSTANCES = 25;
+export const MAX_CUSTOM_SCRIPT_SOURCE = 2_000_000;
+export const MAX_CUSTOM_SCRIPT_BARS = Number.POSITIVE_INFINITY;
+export const MAX_CUSTOM_SCRIPT_DOCUMENTS = 5_000;
+export const MAX_CUSTOM_SCRIPT_INSTANCES = 1_000;
 
 export function validateCustomScriptSource(source: string) {
-  if (typeof source !== 'string' || !source.trim() || source.length > MAX_CUSTOM_SCRIPT_SOURCE) throw new Error('Script must contain 1–20,000 characters.');
+  if (typeof source !== 'string' || !source.trim() || source.length > MAX_CUSTOM_SCRIPT_SOURCE) throw new Error('Script source cannot be empty.');
 }
 export function customScriptScriptKind(source: string): 'strategy' | 'indicator' | null {
   if (/kind\s*:\s*["']firstchartview\.builtin-strategy["']/.test(source)) return 'strategy';

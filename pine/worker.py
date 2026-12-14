@@ -119,15 +119,27 @@ def _bt_dir():
     return BACKTEST_ROOT / "indicators"
 
 
+def _valid_db(path: Path) -> bool:
+    try:
+        return path.is_file() and path.stat().st_size > 0
+    except OSError:
+        return False
+
+
 def _bt_info(params):
     symbol = params.get("symbol", "EUR_USD")
     prefix = symbol.replace("_", "_") + "_"
     tfs = {}
     for path in _bt_dir().glob(f"*_{prefix}*.db"):
+        if not _valid_db(path):
+            continue
         match = re.match(r"^(\d{4}-\d{2}-\d{2})_(.+)\.db$", path.name)
         if not match or not match.group(2).startswith(prefix):
             continue
-        tfs.setdefault(match.group(2)[len(prefix):], set()).add(match.group(1))
+        tf = match.group(2)[len(prefix):]
+        if not tf:
+            continue
+        tfs.setdefault(tf, set()).add(match.group(1))
     return {
         "ok": True,
         "root": str(_bt_dir()),
@@ -139,7 +151,7 @@ def _bt_columns(params):
     tf = params.get("tf")
     if not tf:
         return _err("tf required")
-    files = sorted(_bt_dir().glob(f"*_*_{tf}.db"))
+    files = sorted(p for p in _bt_dir().glob(f"*_*_{tf}.db") if _valid_db(p))
     if not files:
         return _err(f"no recorded files for timeframe {tf}")
     if duckdb is None:
@@ -184,7 +196,7 @@ def _bt_query(params):
         return _err("duckdb not installed")
     days = sorted(
         path for path in _bt_dir().glob(f"*_*_{tf}.db")
-        if (match := _FILE_RE.match(path.name)) and (not start or match.group(1) >= start) and (not end or match.group(1) <= end)
+        if _valid_db(path) and (match := _FILE_RE.match(path.name)) and (not start or match.group(1) >= start) and (not end or match.group(1) <= end)
     )
     if not days:
         return _err("no recorded data in range")
@@ -213,8 +225,25 @@ def _bt_query(params):
             return {"ok": True, "rows": [], "truncated": False, "columns": [], "skipped": skipped}
         if group:
             bucket = _BT_BUCKET[tf]
-            aggregates = {"OPEN": "first", "HIGH": "max", "LOW": "min", "CLOSE": "last", "VOLUME": "sum", "SPREAD": "avg", "bid": "avg", "ask": "avg"}
-            select = ", ".join(f'{aggregates.get(c.lower(), "last")}("{c}") AS "{c}"' for c in wanted)
+            # IndicatorRecorder stores forming-bar snapshots per tick where volume
+            # is the running cumulative tick count within the bar, so max(volume)
+            # yields the true bar tick volume while arg_min/arg_max order by time.
+            def _agg_expr(col: str) -> str:
+                low = col.lower()
+                if low == "open":
+                    return f'arg_min("{col}", time) AS "{col}"'
+                if low == "high":
+                    return f'max("{col}") AS "{col}"'
+                if low == "low":
+                    return f'min("{col}") AS "{col}"'
+                if low == "close":
+                    return f'arg_max("{col}", time) AS "{col}"'
+                if low == "volume":
+                    return f'max("{col}") AS "{col}"'
+                if low in ("spread", "bid", "ask"):
+                    return f'avg("{col}") AS "{col}"'
+                return f'arg_max("{col}", time) AS "{col}"'
+            select = ", ".join(_agg_expr(c) for c in wanted)
         else:
             select = ", ".join(f'"{c}"' for c in wanted)
         for path in days:
@@ -272,22 +301,33 @@ def _bt_ticks(params):
         ts_col = next((c for c in columns if c.lower() in ("timestamp", "time")), columns[0])
         bid_col = next((c for c in columns if c.lower() == "bid"), None)
         ask_col = next((c for c in columns if c.lower() == "ask"), None)
-        price_col = bid_col or ask_col or ts_col
+        if bid_col and ask_col:
+            price_expr = f'ROUND(("{bid_col}" + "{ask_col}") / 2.0, 5)'
+        else:
+            price_col = bid_col or ask_col or ts_col
+            price_expr = f'"{price_col}"'
         data = con.execute(
-            f"SELECT \"{ts_col}\", \"{price_col}\" FROM '{path.as_posix()}' ORDER BY 1 LIMIT {_MAX_ROWS}"
+            f"SELECT \"{ts_col}\", {price_expr} FROM '{path.as_posix()}' ORDER BY 1 LIMIT {_MAX_ROWS}"
         ).fetchall()
     finally:
         con.close()
-    start = params.get("start")
-    end = params.get("end")
+    start_ms = int(params["startMs"]) if params.get("startMs") is not None else (int(params["start"]) * 1000 if params.get("start") is not None else None)
+    end_ms = int(params["endMs"]) if params.get("endMs") is not None else (int(params["end"]) * 1000 if params.get("end") is not None else None)
     rows = []
+    last_ms = -1
     for ts, price in data:
-        t = int(ts.replace(tzinfo=_UTC).timestamp()) if hasattr(ts, "timestamp") else int(float(ts))
-        if start and t < int(start):
+        if hasattr(ts, "timestamp"):
+            raw_ms = int(round(ts.replace(tzinfo=_UTC).timestamp() * 1000))
+        else:
+            val = float(ts)
+            raw_ms = int(round(val * 1000)) if val < 1e11 else int(round(val))
+        if start_ms is not None and raw_ms < start_ms:
             continue
-        if end and t > int(end):
+        if end_ms is not None and raw_ms >= end_ms:
             continue
-        rows.append({"t": t, "p": None if price is None else float(price)})
+        t_ms = last_ms + 1 if raw_ms <= last_ms else raw_ms
+        last_ms = t_ms
+        rows.append({"t": t_ms / 1000.0, "tMs": t_ms, "p": None if price is None else float(price)})
     return {"ok": True, "rows": rows[:_MAX_ROWS], "file": path.name}
 
 

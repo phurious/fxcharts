@@ -3,7 +3,7 @@ import type { PublishedReference } from './publications';
 
 export type FeedMode = 'demo' | 'live';
 export type User = { id: string; username: string; displayName: string };
-export type Interval = `${number}` | `${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12}M`;
+export type Interval = `${number}` | `${number}S` | `${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12}M`;
 export type Candle = { time: number; open: number; high: number; low: number; close: number; volume: number; sourceTime?: number; sourceEndTime?: number; boxes?: number[]; kagiSegments?: { from: number; to: number; thick: boolean }[] };
 export type Quote = { symbol: string; price: number; open: number; high: number; low: number; volume: number; change: number; bid?: number; ask?: number; avgVolume30d?: number; low52w?: number; high52w?: number; changeAvailable?: boolean; rangeAvailable?: boolean; volumeAvailable?: boolean };
 export type BookLevel = { price: number; amount: number; total: number };

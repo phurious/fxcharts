@@ -186,3 +186,6 @@
 .technical-indicator-legend,
 .customScript-indicator-legend { align-items: center; display: flex; gap: 5px; }
 .customScript-indicator-legend { font-size: 12px; }
+.volume-legend > span + span { padding-left: 0; }
+.volume-legend > button { pointer-events: auto; }
+.volume-legend.indicator-hidden { color: #92969a !important; }

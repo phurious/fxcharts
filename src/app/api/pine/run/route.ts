@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import type { Candle, CustomScriptInputValue, CustomScriptInput, CustomScriptPlot, CustomScriptPlotPoint, CustomScriptResult } from '@/lib/types';
-import { pineWorkerCall, MAX_PINE_BARS } from '@/server/pine-worker';
+import { pineWorkerCall } from '@/server/pine-worker';
 
 export const dynamic = 'force-dynamic';
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 type EnginePlotMeta = { id: string; kind: string; title: string; type: string; overlay: boolean; defaultColor?: string };
 type EngineInputMeta = { id: string; type: string; title: string; default: CustomScriptInputValue; minval?: number; maxval?: number; options?: CustomScriptInputValue[] };
@@ -118,7 +118,7 @@ export async function POST(request: NextRequest) {
   let body: Record<string, unknown>;
   try { body = await request.json() as Record<string, unknown>; } catch { return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 }); }
   const bars = body.bars;
-  if (!Array.isArray(bars) || !bars.length || bars.length > MAX_PINE_BARS) return NextResponse.json({ error: `bars must be 1–${MAX_PINE_BARS} candles` }, { status: 400 });
+  if (!Array.isArray(bars) || !bars.length) return NextResponse.json({ error: 'bars must contain at least 1 candle' }, { status: 400 });
   const scriptId = typeof body.scriptId === 'string' ? body.scriptId : undefined;
   const source = typeof body.source === 'string' ? body.source : undefined;
   if (!scriptId && !source) return NextResponse.json({ error: 'scriptId or source required' }, { status: 400 });
@@ -126,7 +126,7 @@ export async function POST(request: NextRequest) {
   try {
     const response = await pineWorkerCall<{ payload: EnginePayload }>('run', {
       scriptId, source,
-      bars: bars.slice(0, MAX_PINE_BARS).map(raw => {
+      bars: bars.map(raw => {
         const candle = raw as Partial<Candle>;
         return {
           t: Math.floor(Number(candle.time ?? 0)),

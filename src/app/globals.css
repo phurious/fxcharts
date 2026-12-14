@@ -3220,12 +3220,24 @@ kbd {
   display: block;
 }
 
+section.symbol-details.tv-symbol-details .details-heading > .details-actions {
+  margin-left: auto;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 2px;
+}
+section.symbol-details.tv-symbol-details .details-heading > strong {
+  font-size: 15.5px;
+  font-weight: 700;
+  letter-spacing: -0.2px;
+}
 section.symbol-details.tv-symbol-details h3.tv-symbol-subtitle {
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 18px;
-  margin-top: 10px;
+  margin-top: 8px;
   color: var(--text);
-  font-weight: 400;
+  font-weight: 500;
 }
 section.symbol-details.tv-symbol-details .tv-venue-dot {
   color: var(--muted);
@@ -3249,38 +3261,54 @@ section.symbol-details.tv-symbol-details p.instrument-kind {
   top: 0.04em;
   position: relative;
 }
-section.symbol-details.tv-symbol-details div.tv-hero-price {
+.tv-hero-quote-line {
   display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 10px;
+  margin-top: 12px;
+}
+section.symbol-details.tv-symbol-details div.tv-hero-price {
+  display: inline-flex;
   align-items: baseline;
   gap: 5px;
   font-size: 30px;
   font-weight: 650;
   line-height: 36px;
   letter-spacing: -0.6px;
-  margin-top: 12px;
+  margin-top: 0;
+  color: var(--text);
   font-variant-numeric: tabular-nums;
 }
-section.symbol-details.tv-symbol-details div.tv-hero-price.positive .tv-pipette-value {
-  color: var(--green);
+.tv-pipette-value.tick-up {
+  animation: tv-tick-up 650ms ease-out;
 }
-section.symbol-details.tv-symbol-details div.tv-hero-price.negative .tv-pipette-value {
-  color: var(--red);
+.tv-pipette-value.tick-down {
+  animation: tv-tick-down 650ms ease-out;
+}
+@keyframes tv-tick-up {
+  0% { color: #089981; background: rgba(8, 153, 129, 0.16); border-radius: 4px; }
+  100% { color: inherit; background: transparent; border-radius: 4px; }
+}
+@keyframes tv-tick-down {
+  0% { color: #f23645; background: rgba(242, 54, 69, 0.16); border-radius: 4px; }
+  100% { color: inherit; background: transparent; border-radius: 4px; }
 }
 section.symbol-details.tv-symbol-details div.tv-hero-price small {
   font-size: 12px;
   font-weight: 500;
-  color: var(--text);
+  color: var(--muted);
   letter-spacing: 0.2px;
   margin-left: 1px;
 }
 section.symbol-details.tv-symbol-details div.tv-details-change {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 15px;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 14.5px;
   font-weight: 600;
-  line-height: 21px;
-  margin-top: 3px;
+  line-height: 20px;
+  margin-top: 0;
   font-variant-numeric: tabular-nums;
 }
 section.symbol-details.tv-symbol-details p.tv-market-open {
@@ -3292,39 +3320,84 @@ section.symbol-details.tv-symbol-details p.tv-market-open {
   color: var(--green);
   margin-top: 6px;
 }
+section.symbol-details.tv-symbol-details p.tv-market-open.closed {
+  color: var(--muted);
+}
 .tv-bid-ask-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: space-between;
+  gap: 6px;
   margin-top: 12px;
 }
 .tv-quote-pill {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 25px;
-  padding: 0 11px;
-  border-radius: 999px;
+  gap: 5px;
+  flex: 1;
+  min-width: 0;
+  height: 27px;
+  padding: 0 9px;
+  border-radius: 6px;
   font-size: 13px;
-  font-weight: 550;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.1px;
 }
-.tv-quote-pill.bid {
-  background: rgba(41, 98, 255, 0.14);
-  color: #2962ff;
+.tv-pill-side {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  opacity: 0.78;
+  letter-spacing: 0.25px;
 }
-.tv-quote-pill.ask {
-  background: rgba(242, 54, 69, 0.14);
+.tv-spread-chip {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  padding: 0 3px;
+  flex-shrink: 0;
+}
+.tv-quote-pill.bid {
+  background: rgba(242, 54, 69, 0.13);
   color: #f23645;
 }
+.tv-quote-pill.ask {
+  background: rgba(41, 98, 255, 0.13);
+  color: #2962ff;
+}
 :root[data-theme="dark"] .tv-quote-pill.bid {
-  background: rgba(41, 98, 255, 0.22);
-  color: #5b9cf6;
+  background: rgba(242, 54, 69, 0.2);
+  color: #ff6b78;
 }
 :root[data-theme="dark"] .tv-quote-pill.ask {
-  background: rgba(242, 54, 69, 0.22);
-  color: #ff6b78;
+  background: rgba(41, 98, 255, 0.2);
+  color: #5b9cf6;
+}
+.volume-legend {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 22px;
+}
+.volume-legend > button {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  color: #787b83;
+  border-radius: 3px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+.volume-legend > button:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
 }
 .tv-volume-section {
   margin-top: 16px;

@@ -4,14 +4,14 @@ import { historyMarketKey } from '../lib/history-market';
 import { parseMarketKey } from '../lib/markets';
 import type { Candle, Interval } from '../lib/types';
 import { mergeCandles, type HistoryPage } from '../lib/history';
-import { backtestCandles } from './backtest';
+import { backtestCandlesBefore } from './backtest';
 const pending = new Map<string, Promise<HistoryPage>>();
 export async function getHistoryPage(symbol: string, interval: Interval, before: number): Promise<HistoryPage> {
   const parsed = parseMarketKey(symbol);
   if (parsed?.provider === 'backtest') {
-    const end = intervalStart(before, interval), start = Math.max(0, shiftInterval(end, interval, -500));
-    const candles = await backtestCandles(interval, start, end, ['OPEN', 'HIGH', 'LOW', 'CLOSE', 'VOLUME'], true);
-    return { candles, nextBefore: start, source: 'exchange' as const };
+    const end = intervalStart(before, interval);
+    const { candles, nextBefore } = await backtestCandlesBefore(interval, end, 500);
+    return { candles, nextBefore, source: 'exchange' as const };
   }
   if (parsed?.provider === 'oanda') {
     // The adapter fetches up to 500 bars per call; the exclusive upper bound
@@ -30,7 +30,7 @@ export async function getHistoryPage(symbol: string, interval: Interval, before:
       if (!older.length) break;
       candles = mergeCandles(candles, older);
       const next = older[0].time;
-      if (next <= cursor) break;
+      if (next >= cursor) break;
       cursor = next;
       if (older.length < 500) break; // source ran dry before the range start
     }

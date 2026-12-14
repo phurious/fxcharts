@@ -6,7 +6,7 @@ import { Check, ChevronDown, Plus } from 'lucide-react';
 import { chartTime, marketTimestamp } from '@/lib/chart-time';
 import type { Candle, Workspace } from '@/lib/types';
 import { Modal } from './modal';
-import { intervalDescription, intervalMinutes, isInterval } from '@/lib/timeframes';
+import { intervalDescription, intervalMinutes, isInterval, isSecondsInterval } from '@/lib/timeframes';
 import type { Interval } from '@/lib/types';
 import { ChartStyleIcon } from './chart-style-icons';
 
@@ -14,7 +14,8 @@ export function ToolbarChoice({ label, value, choices, onChange, className, icon
   label: string; value: string; choices: { value: string; label: string; group?: string; disabled?: boolean; reason?: string }[]; onChange: (value: string) => void; className: string; icon?: ReactNode; disabled?: boolean; actionMenu?: boolean; onCustomInterval?: () => void; secondsProvider?: boolean; tickCharts?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const [collapsed, setCollapsed] = useState<string[]>(['Ticks', 'Seconds']);
+  const hasSecondsChoices = choices.some(c => isSecondsInterval(c.value));
+  const [collapsed, setCollapsed] = useState<string[]>(() => hasSecondsChoices ? ['Ticks'] : ['Ticks', 'Seconds']);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -58,17 +59,19 @@ export function ToolbarChoice({ label, value, choices, onChange, className, icon
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); buttons[(index + (event.key === 'ArrowDown' ? 1 : buttons.length - 1)) % buttons.length]?.focus(); }
       if (event.key === 'Home') { event.preventDefault(); buttons[0]?.focus(); }
       if (event.key === 'End') { event.preventDefault(); buttons.at(-1)?.focus(); }
-    }}>{timeframe && <><button className="custom-interval-action" role="menuitem" disabled={!onCustomInterval} onClick={() => { setOpen(false); onCustomInterval?.(); }}><Plus size={22} /><span>Add custom interval…</span></button>{secondsProvider ? null : ['Ticks', 'Seconds'].map(group => <div className="timeframe-section" key={group}><button className="toolbar-menu-group" role="menuitem" aria-expanded={!collapsed.includes(group)} onClick={() => setCollapsed(current => current.includes(group) ? current.filter(item => item !== group) : [...current, group])}><span>{group}</span><ChevronDown size={14} style={{ transform: collapsed.includes(group) ? undefined : 'rotate(180deg)' }} /></button>{!collapsed.includes(group) && <p className="timeframe-unavailable">{group === 'Ticks' ? 'Requires a complete source trade stream.' : 'Second-resolution candle history is not connected.'}</p>}</div>)}</>}{choices.map((choice, index) => {
+    }}>{timeframe && <><button className="custom-interval-action" role="menuitem" disabled={!onCustomInterval} onClick={() => { setOpen(false); onCustomInterval?.(); }}><Plus size={22} /><span>Add custom interval…</span></button>{(['Ticks', 'Seconds'] as const).filter(group => !(group === 'Seconds' && (secondsProvider || hasSecondsChoices)) && !(group === 'Ticks' && tickCharts)).map(group => <div className="timeframe-section" key={group}><button className="toolbar-menu-group" role="menuitem" aria-expanded={!collapsed.includes(group)} onClick={() => setCollapsed(current => current.includes(group) ? current.filter(item => item !== group) : [...current, group])}><span>{group}</span><ChevronDown size={14} style={{ transform: collapsed.includes(group) ? undefined : 'rotate(180deg)' }} /></button>{!collapsed.includes(group) && <p className="timeframe-unavailable">{group === 'Ticks' ? 'Requires a complete source trade stream.' : 'Second-resolution candle history is not connected.'}</p>}</div>)}</>}{choices.map((choice, index) => {
       const choiceDisabled = chartType && choice.group === 'ticks' && !tickCharts ? true : choice.disabled;
       const hidden = chartType && choice.group === 'ticks' && !tickCharts && choice.value !== value;
       if (hidden) return null;
-      const intervalGroup = (key: string) => intervalMinutes(key) >= 1440 ? 'Days' : intervalMinutes(key) >= 60 && intervalMinutes(key) % 60 === 0 ? 'Hours' : 'Minutes';
+      const intervalGroup = (key: string) => isSecondsInterval(key) ? 'Seconds' : intervalMinutes(key) >= 1440 ? 'Days' : intervalMinutes(key) >= 60 && intervalMinutes(key) % 60 === 0 ? 'Hours' : 'Minutes';
       const group = timeframe ? intervalGroup(choice.value) : '';
       const previousGroup = timeframe && index > 0 ? intervalGroup(choices[index - 1].value) : '';
+      const isGroupCollapsed = group === 'Seconds' && hasSecondsChoices ? collapsed.includes('Seconds-live') : collapsed.includes(group);
+      const toggleKey = group === 'Seconds' && hasSecondsChoices ? 'Seconds-live' : group;
       return <div key={choice.value}>
         {chartType && index > 0 && choice.group !== choices[index - 1].group && <div className="chart-type-divider" />}
-        {group && group !== previousGroup && <button className="toolbar-menu-group" role="menuitem" aria-expanded={!collapsed.includes(group)} onClick={() => setCollapsed(current => current.includes(group) ? current.filter(item => item !== group) : [...current, group])}><span>{group}</span><ChevronDown size={14} style={{ transform: collapsed.includes(group) ? undefined : 'rotate(180deg)' }} /></button>}
-        {(!timeframe || !collapsed.includes(group)) && <button role={actionMenu ? 'menuitem' : 'menuitemradio'} disabled={choiceDisabled} title={choice.reason} aria-description={choice.reason} aria-label={choice.label} aria-checked={actionMenu ? undefined : choice.value === value} onClick={() => { onChange(choice.value); setOpen(false); trigger.current?.focus(); }}>
+        {group && group !== previousGroup && <button className="toolbar-menu-group" role="menuitem" aria-expanded={!isGroupCollapsed} onClick={() => setCollapsed(current => current.includes(toggleKey) ? current.filter(item => item !== toggleKey) : [...current, toggleKey])}><span>{group}</span><ChevronDown size={14} style={{ transform: isGroupCollapsed ? undefined : 'rotate(180deg)' }} /></button>}
+        {(!timeframe || !isGroupCollapsed) && <button role={actionMenu ? 'menuitem' : 'menuitemradio'} disabled={choiceDisabled} title={choice.reason} aria-description={choice.reason} aria-label={choice.label} aria-checked={actionMenu ? undefined : choice.value === value} onClick={() => { onChange(choice.value); setOpen(false); trigger.current?.focus(); }}>
           {chartType && <ChartStyleIcon type={choice.value} />}
           <span>{timeframe && isInterval(choice.value) ? intervalDescription(choice.value) : choice.label}</span>
           {!actionMenu && !chartType && !timeframe && choice.value === value && <Check className="menu-selection-check" size={16} aria-hidden="true" />}

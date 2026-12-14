@@ -23,8 +23,8 @@ export async function GET(request: Request) {
     const parsed = parseMarketKey(symbol);
     let trades: PublicTrade[];
     if (parsed?.provider === 'backtest') {
-      const ticks = await backtestTicksRange(from / 1000, before / 1000);
-      trades = ticks.map((tick, index) => ({ id: `${tick.time}-${index}`, time: tick.time * 1000, price: tick.price, amount: 0 }));
+      const ticks = await backtestTicksRange(from, before);
+      trades = ticks.map((tick, index) => ({ id: `${tick.timeMs}-${index}`, time: tick.timeMs, price: tick.price, amount: 1 }));
     } else if (parsed?.provider === 'oanda') {
       trades = await getOandaTicksRange(`${parsed.base}/${parsed.quote}`, from, before);
     } else if (parsed) {

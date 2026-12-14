@@ -1,6 +1,6 @@
 import definitions from './providers';
 import type { Interval } from './types';
-import { INTERVALS, sourceInterval } from './timeframes';
+import { INTERVALS, SECONDS_INTERVALS, sourceInterval } from './timeframes';
 export const PROVIDERS = definitions;
 export const DEFAULT_PROVIDER = 'binance';
 export const ENABLED_PROVIDERS = PROVIDERS.filter(provider => provider.enabled);
@@ -28,7 +28,10 @@ export function deltaOptionNativeSymbol(market: MarketRef) {
   const [, ,date,strike,kind]=match;
   return (kind === 'M' ? 'MV' : kind) + '-' + market.base + '-' + strike + '-' + date.slice(4,6) + date.slice(2,4) + date.slice(0,2);
 }
-export const providerIntervals = (id: string): Interval[] => { const frames = Object.fromEntries((PROVIDERS.find(provider => provider.id === id)?.timeframes ?? []).map(frame => [frame, true])); return INTERVALS.filter(interval => sourceInterval(frames, interval.value)).map(interval => interval.value); };
+export const providerIntervals = (id: string): Interval[] => {
+  const frames = Object.fromEntries((PROVIDERS.find(provider => provider.id === id)?.timeframes ?? []).map(frame => [frame, true]));
+  return [...SECONDS_INTERVALS, ...INTERVALS].filter(interval => sourceInterval(frames, interval.value)).map(interval => interval.value);
+};
 export function parseMarketKey(key: string): MarketRef | null {
   if (typeof key !== 'string' || key.length > 130) return null;
   const separator = key.indexOf(':');

@@ -1,7 +1,7 @@
 'use client';
 
 import { forwardRef, memo, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { intervalMinutes } from '@/lib/timeframes';
+import { intervalMinutes, isSecondsInterval } from '@/lib/timeframes';
 import {
   AreaSeries, BarSeries, BaselineSeries, CandlestickSeries, ColorType, CrosshairMode, HistogramSeries, LineSeries, LineType,
   LineStyle, createChart, createSeriesMarkers, type ISeriesMarkersPluginApi, type AutoscaleInfo, type IChartApi, type IPriceLine, type ISeriesApi, type Logical, type SeriesType, type UTCTimestamp,
@@ -82,18 +82,18 @@ type ChartPalette = {
   rsiBand: string; macdSignal: string; sma: string; bb: string; rsi: string;
 };
 const LIGHT_PALETTE: ChartPalette = {
-  background: '#ffffff', text: '#131722', grid: '#dce0e5', border: '#e8ebf0', separator: '#e5e7eb', separatorHover: '#c9d5f5',
+  background: '#ffffff', text: '#131722', grid: '#c4c9cf', border: '#e8ebf0', separator: '#e5e7eb', separatorHover: '#c9d5f5',
   crosshair: '#92979d', crosshairLabel: '#131722', up: '#089981', down: '#f23645', blue: '#2962ff',
   volumeUp: '#04998166', volumeDown: '#f2364566', macdUp: '#26a69a99', macdDown: '#ef535099',
   rsiBand: '#b7a9ce', macdSignal: '#e5a529', sma: '#d9a126', bb: '#9970d9', rsi: '#8b5cf6',
 };
 const DARK_PALETTE: ChartPalette = {
-  background: '#131722', text: '#d1d4dc', grid: '#1e222d', border: '#2a2e39', separator: '#2a2e39', separatorHover: '#363a45',
+  background: '#131722', text: '#d1d4dc', grid: '#31353f', border: '#2a2e39', separator: '#2a2e39', separatorHover: '#363a45',
   crosshair: '#7580a2', crosshairLabel: '#131722', up: '#26a69a', down: '#ef5350', blue: '#2962ff',
   volumeUp: '#26a69a80', volumeDown: '#ef535080', macdUp: '#26a69a99', macdDown: '#ef535099',
   rsiBand: '#5d6069', macdSignal: '#e5a529', sma: '#d9a126', bb: '#9970d9', rsi: '#8b5cf6',
 };
-const chartPalette = (theme?: ChartTheme) => theme === 'dark' ? DARK_PALETTE : LIGHT_PALETTE;
+export const chartPalette = (theme?: ChartTheme) => theme === 'dark' ? DARK_PALETTE : LIGHT_PALETTE;
 type Projected = { drawing: Drawing; points: { x: number; y: number }[] };
 type SeriesEntry = { series: ISeriesApi<SeriesType>; kind: string };
 const DrawingObject = memo(function DrawingObject({ item, renderer }: {
@@ -555,8 +555,8 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
       layout: { background: { type: ColorType.Solid, color: palette.background }, textColor: palette.text, fontFamily: '-apple-system, system-ui, "Trebuchet MS", Roboto, Ubuntu, sans-serif', fontSize: 13, attributionLogo: false, panes: { separatorColor: palette.separator, separatorHoverColor: palette.separatorHover, enableResize: true } },
       grid: { vertLines: { color: palette.grid, style: LineStyle.SparseDotted, visible: props.showGrid }, horzLines: { color: palette.grid, style: LineStyle.SparseDotted, visible: props.showGrid } },
       rightPriceScale: { borderColor: palette.border, minimumWidth: 76, scaleMargins: { top: 0.10, bottom: 0.08 } },
-      timeScale: { borderColor: palette.border, timeVisible: props.interval !== '1440', secondsVisible: false, rightOffset: 6, barSpacing: 7, minBarSpacing: 1, tickMarkMaxCharacterLength: 5, ...(props.interval !== '1440' ? { tickMarkFormatter: (time: unknown, type: number) => typeof time === 'number' ? type <= 2 ? new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric' }).format(new Date(labelTime(time) * 1000)) : chartTime(labelTime(time), 'UTC') : '' } : {}) },
-      localization: { timeFormatter: (time: unknown) => typeof time === 'number' ? chartTime(labelTime(time), 'UTC', true) : '' },
+      timeScale: { borderColor: palette.border, timeVisible: props.interval !== '1440', secondsVisible: isSecondsInterval(props.interval) || props.chartType === 'ticks', rightOffset: 6, barSpacing: 7, minBarSpacing: 1, tickMarkMaxCharacterLength: isSecondsInterval(props.interval) || props.chartType === 'ticks' ? 8 : 5, ...(props.interval !== '1440' ? { tickMarkFormatter: (time: unknown, type: number) => typeof time === 'number' ? type <= 2 ? new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric' }).format(new Date(labelTime(time) * 1000)) : chartTime(labelTime(time), 'UTC', false, isSecondsInterval(props.interval) || props.chartType === 'ticks') : '' } : {}) },
+      localization: { timeFormatter: (time: unknown) => typeof time === 'number' ? chartTime(labelTime(time), 'UTC', true, isSecondsInterval(props.interval) || props.chartType === 'ticks') : '' },
       crosshair: { mode: CrosshairMode.Normal, vertLine: { color: palette.crosshair, style: LineStyle.Dashed, labelBackgroundColor: palette.crosshairLabel }, horzLine: { color: palette.crosshair, style: LineStyle.Dashed, labelBackgroundColor: palette.crosshairLabel } },
     });
     chart.current = api;
@@ -1076,7 +1076,7 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
         const y = d.type === 'fib' ? a.y + (b.y - a.y) * level : c.y + (b.y - a.y) * level;
         const color = ['#ef5350', '#e5a529', '#26a69a', '#26a69a', '#2962ff', '#8b5cf6', '#687080'][i % 7];
         const endX = d.type === 'fib-extension' && d.geometryVersion === 2 ? c.x : b.x;
-        return <g key={level}><line x1={a.x} y1={y} x2={endX} y2={y} {...common} stroke={color} /><text x={Math.min(a.x, endX) + 4} y={y - 4} fill={color} fontSize="10">{level} ({((d.type === 'fib' ? d.points[0].price : d.points[2].price) + (d.points[1].price - d.points[0].price) * level).toFixed(2)})</text></g>;
+        return <g key={level}><line x1={a.x} y1={y} x2={endX} y2={y} {...common} stroke={color} /><text x={Math.min(a.x, endX) + 4} y={y - 4} fill={color} fontSize="10">{level} ({formatInstrumentPrice(d.symbol, (d.type === 'fib' ? d.points[0].price : d.points[2].price) + (d.points[1].price - d.points[0].price) * level)})</text></g>;
       })}
       {d.geometryVersion === 2 && (DRAWING_SPECS[d.type].data || DRAWING_SPECS[d.type].family === 'fibonacci' || ['channel', 'curve', 'double-curve', 'arc', 'rotated-rectangle', 'ghost-feed', 'cyclic-lines', 'time-cycles', 'sine-line', 'measure', 'price-range', 'date-range'].includes(d.type) || d.type.includes('pitchfork')) && <g {...common}><CursorAnchorGuide points={points} color={d.color} /></g>}
       {selected && editable && points.map((p, index) => (d.type === 'brush' || d.type === 'highlighter') && index !== 0 && index !== points.length - 1 ? null : <g key={index}><path data-handle-hit d={`M${p.x - 10},${p.y}a10,10 0 1,0 20,0a10,10 0 1,0 -20,0`} fill="transparent" style={{ pointerEvents: 'all', cursor: 'grab' }} onPointerDown={e => dragStart(e, index)} onPointerMove={dragMove} onPointerUp={dragEnd} onPointerCancel={() => { draft.current = null; dragging.current = null; redraw(); }} /><circle data-handle cx={p.x} cy={p.y} r={5} fill="white" stroke={d.color} strokeWidth={2} style={{ pointerEvents: 'all', cursor: 'grab' }} onPointerDown={e => dragStart(e, index)} onPointerMove={dragMove} onPointerUp={dragEnd} onPointerCancel={() => { draft.current = null; dragging.current = null; redraw(); }} /></g>)}

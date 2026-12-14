@@ -5,6 +5,8 @@ import {
   resolveExchangeMarket,
 } from "./exchange-data";
 import { parseMarketKey, providerName, type MarketRef } from "../lib/markets";
+import { getOandaQuote, getOandaTicksRange } from "./oanda";
+import { backtestCandles, backtestInfo, backtestTicksRange, BACKTEST_SYMBOL } from "./backtest";
 import type {
   BookLevel,
   DerivativesMetrics,
@@ -118,6 +120,66 @@ function normalizeLiquidations(rows: unknown): Liquidation[] {
     .slice(0, 50);
 }
 export async function getMarketIntel(key: string): Promise<MarketIntel> {
+  const parsedAdapter = parseMarketKey(key);
+  if (parsedAdapter?.provider === "oanda") {
+    const pair = `${parsedAdapter.base}/${parsedAdapter.quote}`;
+    const now = Date.now();
+    const [quoteResult, ticksResult] = await Promise.allSettled([
+      getOandaQuote(pair),
+      getOandaTicksRange(pair, now - 15 * 60_000, now + 1_000),
+    ]);
+    const quote = quoteResult.status === "fulfilled" ? quoteResult.value : undefined;
+    const rawTicks = ticksResult.status === "fulfilled" ? ticksResult.value : [];
+    const trades = [...rawTicks].sort((a, b) => b.time - a.time).slice(0, 80);
+    const bid = quote?.bid, ask = quote?.ask;
+    const book: MarketIntel["book"] = bid && ask ? {
+      bids: [{ price: bid, amount: 1, total: 1 }],
+      asks: [{ price: ask, amount: 1, total: 1 }],
+      spread: ask - bid,
+      percentage: ((ask - bid) / ((ask + bid) / 2)) * 100,
+      bidDepth: 1,
+      askDepth: 1,
+      imbalance: 0,
+    } : undefined;
+    return {
+      symbol: key,
+      provider: providerName("oanda"),
+      updatedAt: now,
+      ...(book ? { book } : {}),
+      trades,
+      liquidations: [],
+      unavailable: {
+        ...(book ? {} : { book: "Live Oanda quote unavailable." }),
+        liquidations: "Spot Forex feeds do not publish public liquidations.",
+        derivatives: "Spot Forex feeds do not have perp funding or open interest.",
+      },
+    };
+  }
+  if (parsedAdapter?.provider === "backtest") {
+    const now = Date.now();
+    const info = await backtestInfo();
+    const latest = Object.values(info.tfs).flat().sort().at(-1);
+    const dayStartMs = latest ? Date.parse(latest + "T00:00:00Z") : now - 86_400_000;
+    const ticks = await backtestTicksRange(dayStartMs, dayStartMs + 86_400_000, 1).catch(() => []);
+    const trades: PublicTrade[] = ticks.slice(-80).reverse().map((t, idx) => ({
+      id: `${t.timeMs}-${idx}`,
+      time: t.timeMs,
+      price: t.price,
+      amount: 1,
+    }));
+    return {
+      symbol: key,
+      provider: providerName("backtest"),
+      updatedAt: now,
+      trades,
+      liquidations: [],
+      unavailable: {
+        book: "Historical backtest archive records mid/bid/ask ticks rather than L2 depth.",
+        liquidations: "Historical Forex archive has no liquidations feed.",
+        derivatives: "Historical Forex archive has no derivatives metrics.",
+      },
+    };
+  }
   return cached(`intel:${key}`, 2500, async () => {
     const handle = await resolveExchangeMarket(key);
     try {
@@ -327,6 +389,8 @@ export async function getMarketIntel(key: string): Promise<MarketIntel> {
   });
 }
 export async function marketObservationHistory(key: string, before = Date.now(), limit = 500): Promise<MarketObservation[]> {
+  const parsed = parseMarketKey(key);
+  if (parsed?.provider === 'oanda' || parsed?.provider === 'backtest') return [];
   const end = Math.min(before, Date.now()), size = Math.min(500, Math.max(1, limit));
   return cached('observations:' + key + ':' + end + ':' + size, 5000, async () => {
     const handle = await resolveExchangeMarket(key);
@@ -354,8 +418,17 @@ export async function marketObservationHistory(key: string, before = Date.now(),
   });
 }
 export async function marketTradeHistory(key: string, before = Date.now(), limit = 1000, from?: number): Promise<PublicTrade[]> {
+  const parsed = parseMarketKey(key);
   const end = Math.min(before, Date.now()), size = Math.min(1000, Math.max(1, limit));
   const since = Math.max(0, from ?? end - 86400000);
+  if (parsed?.provider === 'oanda') {
+    const rows = await getOandaTicksRange(`${parsed.base}/${parsed.quote}`, since, end);
+    return rows.slice(-size);
+  }
+  if (parsed?.provider === 'backtest') {
+    const rows = await backtestTicksRange(since, end);
+    return rows.slice(-size).map((t, i) => ({ id: `${t.timeMs}-${i}`, time: t.timeMs, price: t.price, amount: 1 }));
+  }
   return cached('trades:' + key + ':' + since + ':' + end + ':' + size, 2000, async () => {
     const handle = await resolveExchangeMarket(key);
     try {
@@ -381,6 +454,52 @@ export async function compareExchanges(
     throw new Error(
       "Select an exchange-qualified market to compare providers.",
     );
+  if (market.provider === "oanda" || market.provider === "backtest") {
+    const rows: ExchangeComparison[] = [];
+    const pair = `${market.base}/${market.quote}`;
+    const oandaQuote = await getOandaQuote(pair).catch(() => null);
+    if (oandaQuote) {
+      rows.push({
+        symbol: `oanda:${pair}`,
+        provider: providerName("oanda"),
+        marketType: "spot",
+        price: oandaQuote.price,
+        bid: oandaQuote.bid,
+        ask: oandaQuote.ask,
+        volume: oandaQuote.volume,
+        change: oandaQuote.change,
+        time: Date.now(),
+        difference: 0,
+        normalized: 100,
+        stale: false,
+      });
+    }
+    if (pair === BACKTEST_SYMBOL) {
+      const info = await backtestInfo().catch(() => null);
+      const latest = info ? Object.values(info.tfs).flat().sort().at(-1) : undefined;
+      if (latest) {
+        const dayStart = Math.floor(Date.parse(latest + "T00:00:00Z") / 1000);
+        const bars = await backtestCandles("60", dayStart, dayStart + 86399, ["OPEN", "HIGH", "LOW", "CLOSE", "VOLUME"], true).catch(() => []);
+        const last = bars.at(-1);
+        if (last) {
+          const ref = rows[0]?.price ?? last.close;
+          rows.push({
+            symbol: `backtest:${pair}`,
+            provider: providerName("backtest"),
+            marketType: "spot",
+            price: last.close,
+            volume: bars.reduce((s, c) => s + c.volume, 0),
+            change: bars[0]?.open ? (last.close / bars[0].open - 1) * 100 : 0,
+            time: last.time * 1000,
+            difference: ref ? (last.close / ref - 1) * 100 : 0,
+            normalized: ref ? (last.close / ref) * 100 : 100,
+            stale: true,
+          });
+        }
+      }
+    }
+    return rows;
+  }
   const keys = [key, ...candidateSymbols(market)];
   const quotes = await Promise.allSettled(
     keys.map(async (candidate) => {

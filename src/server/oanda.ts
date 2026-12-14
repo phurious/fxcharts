@@ -10,6 +10,10 @@ const HOSTS = { practice: 'https://api-fxpractice.oanda.com', live: 'https://api
 const STREAM_HOSTS = { practice: 'https://stream-fxpractice.oanda.com', live: 'https://stream-fxtrade.oanda.com' } as const;
 
 const GRANULARITY: Record<string, string> = {
+  '5S': 'S5',
+  '10S': 'S10',
+  '15S': 'S15',
+  '30S': 'S30',
   '1': 'M1',
   '2': 'M2',
   '4': 'M4',
@@ -30,6 +34,10 @@ const GRANULARITY: Record<string, string> = {
 };
 
 const OANDA_TIMEFRAMES: Record<string, true> = {
+  '5s': true,
+  '10s': true,
+  '15s': true,
+  '30s': true,
   '1m': true,
   '2m': true,
   '5m': true,
@@ -81,11 +89,13 @@ export function parseOandaTimeMs(raw: string | undefined, fallback = Date.now())
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
-function roundMid(pair: string, bid: number, ask: number): number {
+export function roundMid(pair: string, bid: number, ask: number): number {
   const [base = '', quote = ''] = pair.split('/');
   const decimals = adapterPricePrecision('oanda', base, quote) ?? 5;
-  // Keep up to max(decimals, 5) so half-pip mids (e.g. 1.07805) retain exact precision.
-  return Number(((bid + ask) / 2).toFixed(Math.max(decimals, 5)));
+  const scale = 10 ** decimals;
+  // Scale to integer pipettes before halving so IEEE-754 float representations
+  // (e.g. (1.07789 + 1.07802)/2 = 1.0779549999999999) round cleanly to 1.07796.
+  return Math.round((Math.round(bid * scale) + Math.round(ask * scale)) / 2) / scale;
 }
 
 async function oandaRequest<T>(path: string): Promise<T> {
@@ -538,9 +548,17 @@ class OandaPricingHub {
   }
 }
 
-const globalRoot = globalThis as typeof globalThis & { fxchartsOandaHub?: OandaPricingHub };
+const HUB_VERSION = 2;
+const globalRoot = globalThis as typeof globalThis & { fxchartsOandaHub?: OandaPricingHub & { __version?: number } };
 function oandaHub(): OandaPricingHub {
-  return globalRoot.fxchartsOandaHub ??= new OandaPricingHub();
+  const existing = globalRoot.fxchartsOandaHub;
+  if (existing && existing.__version === HUB_VERSION && typeof existing.buildSeededRestQuote === 'function') {
+    return existing;
+  }
+  const fresh = new OandaPricingHub() as OandaPricingHub & { __version?: number };
+  fresh.__version = HUB_VERSION;
+  globalRoot.fxchartsOandaHub = fresh;
+  return fresh;
 }
 
 export async function getOandaQuote(symbol: string): Promise<Quote> {
