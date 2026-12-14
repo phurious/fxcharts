@@ -4,8 +4,8 @@ import { DEFAULT_VHATKAR } from './vhatkar';
 import { updateWatchlistWorkspace } from './watchlists';
 
 export const chartCount = (arrangement: ChartLayout['arrangement']) => ({ single: 1, 'two-columns': 2, 'four-grid': 4 })[arrangement];
-export function chartFields(source: Pick<Workspace, 'symbol' | 'interval' | 'chartType' | 'chartStyleSettings' | 'indicators' | 'indicatorSettings' | 'vhatkar' | 'showGrid' | 'showVolume' | 'volumeOverlay' | 'timezone' | 'customIndicators' | 'customStrategies'>) {
-  return { symbol: source.symbol, interval: source.interval, chartType: source.chartType, ...(source.chartStyleSettings ? { chartStyleSettings: { ...source.chartStyleSettings } } : {}), indicators: [...source.indicators], ...(source.customIndicators ? { customIndicators: structuredClone(source.customIndicators) } : {}), ...(source.customStrategies ? { customStrategies: structuredClone(source.customStrategies) } : {}), ...(source.indicatorSettings ? { indicatorSettings: structuredClone(source.indicatorSettings) } : {}), ...(source.vhatkar ? { vhatkar: { ...source.vhatkar } } : {}), showVolume: source.showVolume, showGrid: source.showGrid, ...(source.volumeOverlay !== undefined ? { volumeOverlay: source.volumeOverlay } : {}), ...(source.timezone !== undefined ? { timezone: source.timezone } : {}) };
+export function chartFields(source: Pick<Workspace, 'symbol' | 'interval' | 'chartType' | 'chartStyleSettings' | 'indicators' | 'indicatorSettings' | 'indicatorStyles' | 'vhatkar' | 'showGrid' | 'showVolume' | 'volumeOverlay' | 'timezone' | 'customIndicators' | 'customStrategies'>) {
+  return { symbol: source.symbol, interval: source.interval, chartType: source.chartType, ...(source.chartStyleSettings ? { chartStyleSettings: { ...source.chartStyleSettings } } : {}), indicators: [...source.indicators], ...(source.customIndicators ? { customIndicators: structuredClone(source.customIndicators) } : {}), ...(source.customStrategies ? { customStrategies: structuredClone(source.customStrategies) } : {}), ...(source.indicatorSettings ? { indicatorSettings: structuredClone(source.indicatorSettings) } : {}), ...(source.indicatorStyles ? { indicatorStyles: structuredClone(source.indicatorStyles) } : {}), ...(source.vhatkar ? { vhatkar: { ...source.vhatkar } } : {}), showVolume: source.showVolume, showGrid: source.showGrid, ...(source.volumeOverlay !== undefined ? { volumeOverlay: source.volumeOverlay } : {}), ...(source.timezone !== undefined ? { timezone: source.timezone } : {}) };
 }
 export function layoutFromWorkspace(workspace: Workspace): ChartLayout {
   return workspace.multiChart ?? { version: 1, arrangement: 'single', activeChartId: 'chart-1', syncTimeframe: true, syncCrosshair: true, charts: [{ id: 'chart-1', ...chartFields(workspace) }] };
@@ -14,7 +14,7 @@ export const visibleCharts = (layout: ChartLayout) => layout.charts.slice(0, cha
 export const activeChart = (layout: ChartLayout) => visibleCharts(layout).find(chart => chart.id === layout.activeChartId)!;
 export function withLayout(workspace: Workspace, config: ChartLayout): Workspace {
   const selected = activeChart(config);
-  return { ...workspace, ...chartFields(selected), chartStyleSettings: selected.chartStyleSettings ? { ...selected.chartStyleSettings } : undefined, customIndicators: structuredClone(selected.customIndicators ?? []), customStrategies: structuredClone(selected.customStrategies ?? []), indicatorSettings: selected.indicatorSettings ? structuredClone(selected.indicatorSettings) : undefined, vhatkar: { ...(selected.vhatkar ?? DEFAULT_VHATKAR) }, multiChart: config };
+  return { ...workspace, ...chartFields(selected), chartStyleSettings: selected.chartStyleSettings ? { ...selected.chartStyleSettings } : undefined, customIndicators: structuredClone(selected.customIndicators ?? []), customStrategies: structuredClone(selected.customStrategies ?? []), indicatorSettings: selected.indicatorSettings ? structuredClone(selected.indicatorSettings) : undefined, indicatorStyles: selected.indicatorStyles ? structuredClone(selected.indicatorStyles) : undefined, vhatkar: { ...(selected.vhatkar ?? DEFAULT_VHATKAR) }, multiChart: config };
 }
 export function arrangeCharts(workspace: Workspace, arrangement: ChartLayout['arrangement']): Workspace {
   const old = layoutFromWorkspace(workspace), selected = activeChart(old);
@@ -34,7 +34,7 @@ export function updateWorkspace(workspace: Workspace, changes: Partial<Workspace
   if (changes.multiChart) return withLayout(merged, changes.multiChart);
   if (!workspace.multiChart) return merged;
   const fields: Partial<Omit<ChartSlot, 'id'>> = {};
-  for (const key of ['symbol', 'interval', 'chartType', 'chartStyleSettings', 'indicators', 'customIndicators', 'customStrategies', 'indicatorSettings', 'vhatkar', 'showGrid', 'showVolume', 'volumeOverlay', 'timezone'] as const) {
+  for (const key of ['symbol', 'interval', 'chartType', 'chartStyleSettings', 'indicators', 'customIndicators', 'customStrategies', 'indicatorSettings', 'indicatorStyles', 'vhatkar', 'showGrid', 'showVolume', 'volumeOverlay', 'timezone'] as const) {
     if (changes[key] !== undefined) Object.assign(fields, { [key]: changes[key] });
   }
   return updateChart(merged, workspace.multiChart.activeChartId, fields);

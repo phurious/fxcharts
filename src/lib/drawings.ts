@@ -2,6 +2,7 @@ import { INSTRUMENTS, isSupportedSymbol } from './instruments';
 import type { Anchor, Candle, Drawing, DrawingStyle, DrawingType, Tool } from './types';
 import { DRAWING_CATALOG } from './drawing-catalog';
 import { MAX_PATH_POINTS, MAX_STROKE_POINTS } from './drawing-interaction';
+import { randomId } from './uuid';
 
 export const DRAWING_SPECS = DRAWING_CATALOG;
 export function defaultDrawingLevels(type: DrawingType) {
@@ -69,7 +70,7 @@ export function parseDrawings(input: unknown): Drawing[] {
 export function newDrawing(type: DrawingType, points: Anchor[], symbol: string, defaults: DrawingStyle = {}): Drawing {
   const style = parseDrawingStyle(defaults);
   const color = style.color ?? (['measure', 'price-range', 'date-range'].includes(type) && points.length === 2 ? points[1].price < points[0].price ? '#f23645' : '#049981' : '#2962ff');
-  const drawing: Drawing = { id: crypto.randomUUID(), type, points: points.map(p => ({ ...p })), symbol, color, geometryVersion: 2, ...(Object.keys(style).length ? { style } : {}), ...(DRAWING_SPECS[type].text ? { text: DRAWING_SPECS[type].name } : {}), ...(type === 'table' ? { cells: [['Setup', 'Value'], ['Entry', ''], ['Target', '']] } : {}) };
+  const drawing: Drawing = { id: randomId(), type, points: points.map(p => ({ ...p })), symbol, color, geometryVersion: 2, ...(Object.keys(style).length ? { style } : {}), ...(DRAWING_SPECS[type].text ? { text: DRAWING_SPECS[type].name } : {}), ...(type === 'table' ? { cells: [['Setup', 'Value'], ['Entry', ''], ['Target', '']] } : {}) };
   return parseDrawings([drawing])[0];
 }
 export function validPostUrl(value: string) {
@@ -85,6 +86,6 @@ export function snapPrice(price: number, candle: Candle | null, mode: 'off' | 'w
 }
 export function importDrawingPackage(input: unknown, existing: Drawing[]): Drawing[] {
   if (!input || typeof input !== 'object' || (input as { version?: unknown }).version !== 1) throw new Error('Unsupported drawing file');
-  const imported = parseDrawings((input as { drawings?: unknown }).drawings).map(d => ({ ...d, id: crypto.randomUUID() }));
+  const imported = parseDrawings((input as { drawings?: unknown }).drawings).map(d => ({ ...d, id: randomId() }));
   return parseDrawings([...existing, ...imported]);
 }

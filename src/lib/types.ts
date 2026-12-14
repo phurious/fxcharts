@@ -58,7 +58,7 @@ export type PaperAccount = { cash: number; holdings: Record<string, Holding>; or
 export type NamedWatchlist = { id:string; name:string; symbols:string[] };
 export type Workspace = {
   symbol: string; interval: Interval; mode: FeedMode; chartType: ChartType; chartStyleSettings?: ChartStyleSettings;
-  indicators: Indicator[]; indicatorSettings?: IndicatorInputs; vhatkar?: VhatkarSettings; watchlist: string[]; drawings: Drawing[];
+  indicators: Indicator[]; indicatorSettings?: IndicatorInputs; indicatorStyles?: IndicatorStyleMap; vhatkar?: VhatkarSettings; watchlist: string[]; drawings: Drawing[];
   watchlists?:NamedWatchlist[]; activeWatchlistId?:string;
   customScripts?: CustomScriptDocument[]; customIndicators?: CustomScriptInstance[]; customStrategies?: CustomScriptInstance[];
   showVolume: boolean; showGrid: boolean; notes: string; paper: PaperAccount; paperLive?: PaperAccount;

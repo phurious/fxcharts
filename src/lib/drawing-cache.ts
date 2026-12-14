@@ -1,5 +1,6 @@
 import { parseDrawings } from './drawings';
 import type { Drawing, Interval } from './types';
+import { randomId } from './uuid';
 
 type SymbolDrawings = { drawings: Drawing[]; baseline: Drawing[] };
 export type DrawingCache = {
@@ -67,7 +68,7 @@ export function recoverDrawingCache(remote: Drawing[], cache: DrawingCache) {
       merged.set(id, after); recovered = true;
     } else {
       // Preserve both edits if the same drawing changed locally and remotely.
-      const copy = { ...after, id: crypto.randomUUID() };
+      const copy = { ...after, id: randomId() };
       merged.set(copy.id, copy); recovered = true; conflicts = true;
     }
   }

@@ -24,11 +24,11 @@ function SymbolMatch({ text, query }: { text: string; query: string }) {
   return index < 0 ? <>{text}</> : <>{text.slice(0, index)}<span className="symbol-match">{text.slice(index, index + term.length)}</span>{text.slice(index + term.length)}</>;
 }
 function ExchangeAvatar({ name, provider }: { name: string; provider: string }) {
-  const colors: Record<string, string> = { binance: '#242424', binanceusdm: '#242424', bybit: '#242424', okx: '#161616', coinbase: '#1652f0', kraken: '#5841d8', 'delta-india': '#143865' };
+  const colors: Record<string, string> = { oanda: '#00a86b', backtest: '#7c3aed', binance: '#242424', binanceusdm: '#242424', bybit: '#242424', okx: '#161616', coinbase: '#1652f0', kraken: '#5841d8', 'delta-india': '#143865' };
   return <span className="exchange-avatar" title={name} aria-hidden="true" style={{ background: colors[provider] ?? '#44546a' }}>{name.replace(/[^a-z0-9]/gi, '').slice(0, 1).toUpperCase()}</span>;
 }
 
-export function SymbolDialog({ onClose, onSelect, watchlist, adding = false, onAddAll, initialQuery = '', initialCategory = 'All' }: { onClose: () => void; onSelect: (symbol: string, market?: MarketRef) => void; watchlist: string[]; adding?: boolean; onAddAll?: () => void; initialQuery?: string; initialCategory?: 'All' | 'Options' }) {
+export function SymbolDialog({ onClose, onSelect, watchlist, adding = false, onAddAll, initialQuery = '', initialCategory = 'All' }: { onClose: () => void; onSelect: (symbol: string, market?: MarketRef) => void; watchlist: string[]; adding?: boolean; onAddAll?: () => void; initialQuery?: string; initialCategory?: 'All' | 'Forex' | 'Options' }) {
   const [query, setQuery] = useState(initialQuery);
   const [category, setCategory] = useState<string>(initialCategory);
   const [provider, setProvider] = useState('all'), [marketType, setMarketType] = useState('all');
@@ -40,31 +40,7 @@ export function SymbolDialog({ onClose, onSelect, watchlist, adding = false, onA
   const [limit, setLimit] = useState(100);
   const [expanded, setExpanded] = useState<string[]>([]);
   const refreshAbort = useRef<AbortController | null>(null);
-  const cryptoCategory = ['All', 'Crypto', 'Futures', 'Options', 'RWA'].includes(category);
-  // Server adapters (Oanda forex + the local backtest archive) are not in the
-  // bundled crypto snapshot; seed them once so they are selectable immediately.
-  useEffect(() => {
-    let active = true;
-    (async () => {
-      const seeded: SymbolCatalog = {};
-      for (const adapter of ['oanda', 'backtest'] as const) {
-        if (catalog[adapter]) continue;
-        try {
-          const result = await requestJson<{ markets: MarketRef[] }>('/api/symbols?' + new URLSearchParams({ provider: adapter, catalog: '1' }));
-          if (!active || !result.markets.length) continue;
-          const valid = result.markets.filter(market => market.provider === adapter && market.key === adapter + ':' + market.exchangeSymbol && Array.isArray(market.intervals));
-          if (!valid.length) continue;
-          seeded[adapter] = decodeCatalog(adapter, packCatalog({ updated: Date.now(), markets: valid }));
-        } catch { /* Refresh listings remains available when an adapter is unreachable. */
-        }
-      }
-      if (!active || !Object.keys(seeded).length) return;
-      setCatalog(current => ({ ...seeded, ...current }));
-      await Promise.all(Object.entries(seeded).map(([id, value]) => cacheProvider(id, value).catch(() => undefined)));
-    })();
-    return () => { active = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const cryptoCategory = ['All', 'Forex', 'Crypto', 'Futures', 'Options', 'RWA'].includes(category);
   const updateDelta=useCallback((id:string,data:SymbolCatalog[string])=>{setCatalog(current=>({...current,[id]:data}));setErrors(current=>current.filter(error=>error.provider!==id));},[]);
   const deltaError=useCallback((id:string,error:string)=>setErrors(current=>[...current.filter(item=>item.provider!==id),{provider:id,error}]),[]);
   const deltaRefreshing=useDeltaCatalogRefresh(cryptoCategory,provider,updateDelta,deltaError);
@@ -106,16 +82,15 @@ export function SymbolDialog({ onClose, onSelect, watchlist, adding = false, onA
     }));
     if (!abort.signal.aborted) setRefreshing(false);
   }
-  const categories = ['All', 'Futures', 'Crypto', 'Options', 'RWA', 'Forex'];
-  const effectiveType = category==='Options'?'option':category==='RWA'?'rwa':category === 'Futures' && marketType === 'all' ? 'derivatives' : category==='Crypto'&&marketType==='all'?'crypto':marketType;
+  const categories = ['All', 'Forex', 'Futures', 'Crypto', 'Options', 'RWA'];
+  const effectiveType = category==='Forex'?'all':category==='Options'?'option':category==='RWA'?'rwa':category === 'Futures' && marketType === 'all' ? 'derivatives' : category==='Crypto'&&marketType==='all'?'crypto':marketType;
   const availableOptions=useMemo(()=>Object.entries(catalog).filter(([id])=>provider==='all'||id===provider).flatMap(([,source])=>source.markets).filter(m=>m.type==='option'&&!marketExpired(m)&&m.active!==false),[catalog,provider,expiryRevision]);
   const underlyings=[...new Set(availableOptions.map(m=>m.base))].sort();
   const expiries=[...new Set(availableOptions.filter(m=>underlying==='all'||m.base===underlying).map(m=>m.expiry).filter((value):value is number=>typeof value==='number'))].sort((a,b)=>a-b);
   useEffect(()=>{if(expiry!=='all'&&Number(expiry)<=Date.now())setExpiry('all');},[expiry,expiryRevision]);
-  const results = useMemo(() => cryptoCategory ? searchLocalCatalog(catalog, query, category==='Forex'?'oanda':provider, effectiveType).filter(m=>category==='Forex'?m.provider==='oanda':category!=='Options'||(underlying==='all'||m.base===underlying)&&(expiry==='all'||m.expiry===Number(expiry))&&(optionKind==='all'||m.optionType===optionKind)) : [], [catalog, query, provider, effectiveType, cryptoCategory,category,underlying,expiry,optionKind,expiryRevision]);
+  const results = useMemo(() => cryptoCategory ? searchLocalCatalog(catalog, query, provider, effectiveType).filter(m=>category==='Forex'?(m.provider==='oanda'||m.provider==='backtest'):category!=='Options'||(underlying==='all'||m.base===underlying)&&(expiry==='all'||m.expiry===Number(expiry))&&(optionKind==='all'||m.optionType===optionKind)) : [], [catalog, query, provider, effectiveType, cryptoCategory,category,underlying,expiry,optionKind,expiryRevision]);
   const groups = useMemo(() => groupMarketResults(results), [results]);
   const shownGroups = groups.slice(0, limit);
-  const shownMarkets = shownGroups.flatMap(group => group.markets);
   const filtered = ['All','Crypto','Futures'].includes(category) && provider === 'all' && marketType === 'all' ? INSTRUMENTS.filter(i => (i.pair || i.deltaSymbol) && (category !== 'Futures' || i.deltaSymbol) && (i.symbol + ' ' + i.name).toLowerCase().includes(query.toLowerCase())) : [];
   const sources = Object.entries(catalog).filter(([id]) => provider === 'all' || provider === id);
   const listingCount = sources.reduce((count, [, source]) => count + source.markets.length, 0);
@@ -123,10 +98,11 @@ export function SymbolDialog({ onClose, onSelect, watchlist, adding = false, onA
   function marketRow(market: MarketRef, groupId?: string, extra = 0) {
     const display = marketDisplay(market), venue = ENABLED_PROVIDERS.find(provider => provider.id === market.provider)!;
     const name = market.name??instrument(market.key).name, selected = watchlist.includes(market.key);
-    const kind=market.type==='option'?'OPTION':market.assetClass==='rwa'?'RWA '+(market.type==='swap'?'PERPETUAL':'SPOT'):market.assetClass==='commodity'?'COMMODITY '+(market.type==='swap'?'PERPETUAL':'SPOT'):market.provider==='oanda'?'FOREX':market.type==='spot'?'SPOT CRYPTO':market.type==='swap'?'PERPETUAL':'FUTURES';
+    const kind=market.type==='option'?'OPTION':market.assetClass==='rwa'?'RWA '+(market.type==='swap'?'PERPETUAL':'SPOT'):market.assetClass==='commodity'?'COMMODITY '+(market.type==='swap'?'PERPETUAL':'SPOT'):market.provider==='backtest'?'BACKTEST':market.provider==='oanda'?'FOREX':market.type==='spot'?'SPOT CRYPTO':market.type==='swap'?'PERPETUAL':'FUTURES';
+    const description = market.provider === 'oanda' || market.provider === 'backtest' ? name : name + ' / ' + market.quote;
     return <div className="symbol-list-row" key={market.key}>
       <button className="symbol-result exchange-symbol-result" data-market-key={market.key} aria-label={display + ' · ' + venue.name + ' · ' + market.type} disabled={adding && (selected || watchlist.length >= 32)} onClick={() => { registerMarket(market); onSelect(market.key, market); onClose(); }}>
-        <InstrumentIcon symbol={market.key} /><span className="symbol-summary"><strong><SymbolMatch text={display} query={query} /></strong><span className="symbol-description"><span><SymbolMatch text={name + ' / ' + market.quote} query={query} /></span><em className="symbol-kind-tag">{kind}</em>{adding && selected && <Check size={14} />}</span>{market.type==='option'&&market.expiry&&<span className="option-expiry-detail">Expires {new Date(market.expiry).toLocaleString(undefined,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZoneName:'short'})}</span>}</span><span className="symbol-exchange-name">{venue.name}</span>
+        <InstrumentIcon symbol={market.key} /><span className="symbol-summary"><strong><SymbolMatch text={display} query={query} /></strong><span className="symbol-description"><span><SymbolMatch text={description} query={query} /></span><em className="symbol-kind-tag">{kind}</em>{adding && selected && <Check size={14} />}</span>{market.type==='option'&&market.expiry&&<span className="option-expiry-detail">Expires {new Date(market.expiry).toLocaleString(undefined,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZoneName:'short'})}</span>}</span><span className="symbol-exchange-name">{venue.name}</span>
       </button>
       {groupId && extra > 0 ? <button className="symbol-variants-toggle" aria-label={'Show ' + extra + ' more ' + market.base + ' ' + market.type + ' listings on ' + venue.name} aria-expanded={expanded.includes(groupId)} onClick={() => setExpanded(current => current.includes(groupId) ? current.filter(id => id !== groupId) : [...current, groupId])}>+{extra}<ChevronDown size={13} style={{ transform: expanded.includes(groupId) ? 'rotate(180deg)' : undefined }} /></button> : <span className="symbol-variants-placeholder" />}
       <ExchangeAvatar name={venue.name} provider={market.provider} />
@@ -134,10 +110,10 @@ export function SymbolDialog({ onClose, onSelect, watchlist, adding = false, onA
   }
   return <Modal title={adding ? 'Add symbol to watchlist' : 'Symbol Search'} onClose={onClose} wide className="symbol-dialog symbol-search-reference">
     <div className="search-field"><Search size={23} /><input autoFocus aria-label="Search symbols" placeholder="Search symbols" value={query} onFocus={event => event.currentTarget.select()} onChange={e => setQuery(e.target.value)} /><button className="symbol-clear" aria-label="Clear search" disabled={!query} onClick={() => setQuery('')}>Clear</button></div>
-    <div className="search-categories" aria-label="Symbol categories">{categories.map(item => <button key={item} className={'pill ' + (item === category ? 'selected' : '')} aria-pressed={item === category} onClick={() => { setCategory(item); if (item === 'Futures' && marketType === 'spot') setMarketType('all'); }}>{item}</button>)}</div>
+    <div className="search-categories" aria-label="Symbol categories">{categories.map(item => <button key={item} className={'pill ' + (item === category ? 'selected' : '')} aria-pressed={item === category} onClick={() => { setCategory(item); if (item === 'Futures' && marketType === 'spot') setMarketType('all'); if (item === 'Forex') { if (provider !== 'all' && provider !== 'oanda' && provider !== 'backtest') setProvider('all'); setMarketType('all'); if (query === initialQuery) setQuery(''); } }}>{item}</button>)}</div>
     {cryptoCategory && <div className={'exchange-search-filters'+(category==='Options'?' option-search-filters':'')}>
-      <ToolbarChoice label="Exchange" className="field-choice provider-filter" value={provider} choices={[{value:'all',label:'All exchanges'},...[...ENABLED_PROVIDERS].sort((a,b)=>a.name.localeCompare(b.name)).map(item=>({value:item.id,label:item.name}))]} onChange={value=>{setProvider(value);setUnderlying('all');setExpiry('all');}}/>
-      {category!=='Options'&&<ToolbarChoice label="Market type" className="field-choice" value={marketType} choices={[{value:'all',label:category==='Futures'?'All derivatives':'All types'},...(category==='Futures'?[]:[{value:'spot',label:'Spot'}]),{value:'swap',label:'Perpetual'},{value:'future',label:'Futures'},{value:'option',label:'Options'}]} onChange={setMarketType}/>}
+      <ToolbarChoice label="Exchange" className="field-choice provider-filter" value={provider} choices={category === 'Forex' ? [{value:'all',label:'All forex'}, ...ENABLED_PROVIDERS.filter(item => item.id === 'oanda' || item.id === 'backtest').sort((a,b) => (a.id === 'oanda' ? -1 : 1) - (b.id === 'oanda' ? -1 : 1)).map(item => ({value:item.id,label:item.name}))] : [{value:'all',label:'All exchanges'}, ...[...ENABLED_PROVIDERS].sort((a,b)=>{ const rank = (id: string) => id === 'oanda' ? 0 : id === 'backtest' ? 1 : 2; return rank(a.id) - rank(b.id) || a.name.localeCompare(b.name); }).map(item=>({value:item.id,label:item.name}))]} onChange={value=>{setProvider(value);setUnderlying('all');setExpiry('all'); if (value === 'oanda' || value === 'backtest') { if (category !== 'All' && category !== 'Forex') setCategory('Forex'); setMarketType('all'); if (query === initialQuery) setQuery(''); }}}/>
+      {category!=='Options'&&category!=='Forex'&&<ToolbarChoice label="Market type" className="field-choice" value={marketType} choices={[{value:'all',label:category==='Futures'?'All derivatives':'All types'},...(category==='Futures'?[]:[{value:'spot',label:'Spot'}]),{value:'swap',label:'Perpetual'},{value:'future',label:'Futures'},{value:'option',label:'Options'}]} onChange={setMarketType}/>}
       {category==='Options'&&<>
         <ToolbarChoice label="Underlying" className="field-choice" value={underlying} choices={[{value:'all',label:'All underlyings'},...underlyings.map(value=>({value,label:value}))]} onChange={value=>{setUnderlying(value);setExpiry('all');}}/>
         <ToolbarChoice label="Expiry" className="field-choice" value={expiry} choices={[{value:'all',label:'All expiries'},...expiries.map(value=>({value:String(value),label:new Date(value).toLocaleString(undefined,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}))]} onChange={setExpiry}/>

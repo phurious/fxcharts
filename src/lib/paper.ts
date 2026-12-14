@@ -1,5 +1,6 @@
 import type { FeedMode, PaperAccount, PaperCurrency } from './types';
 import { instrument } from './instruments';
+import { randomId } from './uuid';
 
 export function paperMarketCurrency(symbol: string): PaperCurrency | null {
   const selected = instrument(symbol);
@@ -33,6 +34,6 @@ export function executePaperOrder(account: PaperAccount, symbol: string, side: '
   return {
     ...(currency === 'USD' && account.currency === undefined ? {} : { currency }),
     cash: Math.max(0, account.cash + (side === 'buy' ? -cost : cost)), holdings,
-    orders: [{ id: crypto.randomUUID(), symbol, side, quantity, price, time: now, mode }, ...account.orders].slice(0, 200),
+    orders: [{ id: randomId(), symbol, side, quantity, price, time: now, mode }, ...account.orders].slice(0, 200),
   };
 }

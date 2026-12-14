@@ -142,16 +142,21 @@ export function searchExchangeMarkets(query: string, provider: string, type: str
   const names: Record<string, string> = { BTC: 'BITCOIN', ETH: 'ETHEREUM', SOL: 'SOLANA', XRP: 'RIPPLE', DOGE: 'DOGECOIN', XAUT: 'TETHER GOLD' };
   const eligible=(market:MarketRef)=>market.active!==false&&!marketExpired(market);
   // The backtest archive is a fixed offline market served by its own adapter.
-  const backtestMarket: MarketRef = { key: 'backtest:EUR/USD', provider: 'backtest', exchangeSymbol: 'EUR/USD', base: 'EUR', quote: 'USD', type: 'spot', intervals: providerIntervals('backtest'), name: 'Euro / U.S. Dollar · Backtest archive' };
-  const backtestHit = (provider === 'backtest' || provider === 'all') && (!term || ['EUR/USD', 'EURUSD', 'EURO', backtestMarket.name ?? ''].some(value => value.toUpperCase().includes(term)));
+  const backtestMarket: MarketRef = { key: 'backtest:EUR/USD', provider: 'backtest', exchangeSymbol: 'EUR/USD', base: 'EUR', quote: 'USD', type: 'spot', pricePrecision: 5, intervals: providerIntervals('backtest'), name: 'Euro / U.S. Dollar · Backtest archive' };
+  const backtestHit = (provider === 'backtest' || provider === 'all') && (type === 'all' || type === 'spot') && (!term || ['EUR/USD', 'EURUSD', 'EURO', 'FOREX', 'BACKTEST', backtestMarket.name ?? ''].some(value => value.toUpperCase().replace(/[\s/]/g, '').includes(term)));
   const backtestHits: MarketRef[] = backtestHit ? [backtestMarket] : [];
   // Oanda forex pairs are served by the polling adapter; expose the major pairs
   // directly instead of loading an exchange catalog.
-  const oandaHits: MarketRef[] = provider === 'oanda' || provider === 'all' ? Object.keys(OANDA_PAIRS).filter(pair => !term || ['EURUSD', 'GBPUSD', 'USDJPY', 'USDCHF', 'AUDUSD', 'USDCAD', 'NZDUSD', 'EURGBP', 'EURJPY', 'GBPJPY', 'XAUUSD', 'XAGUSD', 'GOLD', 'SILVER', pair, OANDA_PAIRS[pair] ?? ''].some(value => value.toUpperCase().includes(term))).map(pair => ({ key: 'oanda:' + pair, provider: 'oanda', exchangeSymbol: pair, base: pair.split('/')[0], quote: pair.split('/')[1], type: 'spot', intervals: providerIntervals('oanda'), name: OANDA_PAIRS[pair] + ' · Oanda forex', assetClass: pair.startsWith('XAU') || pair.startsWith('XAG') ? 'commodity' : undefined }) as MarketRef) : [];
+  const oandaMarkets: MarketRef[] = Object.keys(OANDA_PAIRS).map(pair => {
+    const [base, quote] = pair.split('/');
+    const commodity = base === 'XAU' || base === 'XAG';
+    return { key: 'oanda:' + pair, provider: 'oanda', exchangeSymbol: pair, base, quote, type: 'spot', pricePrecision: commodity ? 2 : quote === 'JPY' ? 3 : 5, intervals: providerIntervals('oanda'), name: OANDA_PAIRS[pair] + ' · Oanda forex', ...(commodity ? { assetClass: 'commodity' as const, assetKind: 'metal' as const } : {}) };
+  });
+  const oandaHits: MarketRef[] = provider === 'oanda' || provider === 'all' ? oandaMarkets.filter(market => (type === 'all' || (type === 'rwa' ? market.assetClass === 'commodity' : market.type === type)) && (!term || [market.exchangeSymbol, market.base + market.quote, market.key, 'OANDA', 'FOREX', market.name ?? ''].some(value => value.toUpperCase().replace(/[\s/]/g, '').includes(term)))) : [];
   const buckets = targets.map(target => (state.catalogs.get(target.id)?.markets ?? []).filter(market => eligible(market)&&(type === 'all' || type==='rwa'&&['rwa','commodity'].includes(market.assetClass??'') || market.type === type) && (!term || [marketDisplay(market), target.id + ':' + marketDisplay(market),market.name??'',market.nativeId??'', market.base, names[market.base] ?? ''].some(value => value.toUpperCase().includes(term)))).slice(0, 30));
   const markets: MarketRef[] = [];
   for (let index = 0; index < 30 && markets.length < 200; index++) for (const bucket of buckets) if (bucket[index] && markets.length < 200) markets.push(bucket[index]);
-  const results = markets.length || !(backtestHits.length || oandaHits.length) ? markets : [...backtestHits, ...oandaHits, ...markets];
+  const results = [...oandaHits, ...backtestHits, ...markets].slice(0, 200);
   return { markets: complete ? targets.flatMap(target => (state.catalogs.get(target.id)?.markets ?? []).filter(eligible)).concat(provider === 'backtest' ? [backtestMarket] : provider === 'oanda' ? oandaHits : []) : results, updatedAt: provider === 'all' ? undefined : state.catalogs.get(provider)?.updated, loading: targets.some(target => state.catalogs.get(target.id)?.status === 'pending'), loadedProviders: targets.filter(target => state.catalogs.get(target.id)?.status === 'ready').length, totalProviders: targets.length, errors: targets.flatMap(target => { const catalog = state.catalogs.get(target.id); return catalog?.error ? [{ provider: target.id, name: providerName(target.id), error: catalog.error }] : []; }) };
 }
 export function decodeExchangeCandles(rows: unknown,allowZero=false): Candle[] {

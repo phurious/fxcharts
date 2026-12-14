@@ -14,6 +14,7 @@ import {
   timeframeCode,
 } from "@/lib/timeframes";
 import { PROVIDERS } from "@/lib/markets";
+import { randomId } from "@/lib/uuid";
 import type { Interval } from "@/lib/types";
 import { CHART_TYPE_CHOICES } from "@/lib/chart-styles";
 import { ChartStyleIcon } from "./chart-style-icons";
@@ -180,7 +181,7 @@ import {
 import { MarketDataDialog } from "./market-data-dialog";
 import { ReplayToolbar } from "./replay-toolbar";
 import { PineEditor } from "./pine-editor";
-import { parseCustomScriptDocuments, parseCustomScriptInstances, runCustomScript } from "@/lib/customScript";
+import { MAX_CUSTOM_SCRIPT_INSTANCES, parseCustomScriptDocuments, parseCustomScriptInstances, runCustomScript } from "@/lib/customScript";
 import type { CustomScriptDocument } from "@/lib/types";
 import { OPAQUE_CUSTOM_SCRIPT_SOURCE, type PublicationDetail } from "@/lib/publications";
 
@@ -385,11 +386,11 @@ export function WorkspaceApp({
   const [panelOpen, setPanelOpen] = useState(false);
   const [paperMaximized, setPaperMaximized] = useState(false);
   const [customScriptOpen, setCustomScriptOpen] = useState(false);
-  const [marketSearchEntry, setMarketSearchEntry] = useState(false);
+  const [marketSearchEntry, setMarketSearchEntry] = useState<'options' | 'forex' | null>(null);
   useEffect(() => {
     const url = new URL(window.location.href);
     if (url.searchParams.get('marketSearch') !== 'delta-options') return;
-    setMarketSearchEntry(true); setDialog('symbol');
+    setMarketSearchEntry('options'); setDialog('symbol');
     url.searchParams.delete('marketSearch');
     window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
   }, []);
@@ -513,9 +514,9 @@ export function WorkspaceApp({
       if(!publication.canUse)throw new Error('Author approval is required for this script.');
       const current=useWorkspace.getState().workspace,existing=current.customIndicators??[];
       if(existing.some(v=>v.publication?.id===publication.id&&v.publication.version===publication.selectedVersion)){notify('This published version is already on the chart.');return true;}
-      if(existing.length>=5)throw new Error('Add up to five CustomScript indicators per chart.');
+      if(existing.length>=MAX_CUSTOM_SCRIPT_INSTANCES)throw new Error(`Add up to ${MAX_CUSTOM_SCRIPT_INSTANCES} CustomScript indicators per chart.`);
       if(current.indicatorsLocked)throw new Error('Unlock indicators before adding a script.');
-      patch({customIndicators:parseCustomScriptInstances([...existing,{id:crypto.randomUUID(),scriptId:publication.id,name:publication.title,source:publication.access==='open'?publication.source??OPAQUE_CUSTOM_SCRIPT_SOURCE:OPAQUE_CUSTOM_SCRIPT_SOURCE,inputs:{},publication:{id:publication.id,version:publication.selectedVersion}}])});
+      patch({customIndicators:parseCustomScriptInstances([...existing,{id:randomId(),scriptId:publication.id,name:publication.title,source:publication.access==='open'?publication.source??OPAQUE_CUSTOM_SCRIPT_SOURCE:OPAQUE_CUSTOM_SCRIPT_SOURCE,inputs:{},publication:{id:publication.id,version:publication.selectedVersion}}])});
       recordFeatureEvent('indicator_added', { indicator_type: 'published' });
       notify('Published indicator added to chart.');return true;
     }catch(e){notify(e instanceof Error?e.message:'Could not add script.');return false;}
@@ -534,7 +535,7 @@ export function WorkspaceApp({
         if(publication.source===undefined)throw new Error('Protected source cannot be copied.');
         const current=useWorkspace.getState().workspace;
         const credit='// Working copy of '+publication.title+' by @'+publication.author.username+'\n// Original: '+window.location.origin+'/scripts/'+publication.id+'\n// License: '+publication.license+'\n';
-        const document={id:crypto.randomUUID(),name:(publication.title+' copy').slice(0,80),source:credit.length+publication.source.length<=20000?credit+publication.source:publication.source,updatedAt:Date.now()};
+        const document={id:randomId(),name:(publication.title+' copy').slice(0,80),source:credit.length+publication.source.length<=20000?credit+publication.source:publication.source,updatedAt:Date.now()};
         patch({customScripts:parseCustomScriptDocuments([document,...(current.customScripts??[])])});setPublishedView(null);setEditingCustomScriptId(document.id);setCustomScriptOpen(true);notify('Working copy saved privately. The original publication is unchanged.');
       }
       const url=new URL(window.location.href);for(const key of ['addScript','copyScript','viewScript','version'])url.searchParams.delete(key);window.history.replaceState(null,'',url.pathname+url.search+url.hash);
@@ -1033,7 +1034,7 @@ export function WorkspaceApp({
   function openContextOrder(context: ChartContext, side: 'buy' | 'sell') {
     if (context.price === null) { notify('Wait for a chart price before adding an order.'); return; }
     selectChart(context.chartId); setPaperTicket(null); setTradeOrderSide(side);
-    setOrderDraft({ id: crypto.randomUUID(), side, type: contextualOrderType(side, context.price, context.lastPrice), amount: 1, price: Number(context.price.toPrecision(12)) });
+    setOrderDraft({ id: randomId(), side, type: contextualOrderType(side, context.price, context.lastPrice), amount: 1, price: Number(context.price.toPrecision(12)) });
     setSide('trade'); setSidebar(true); setMobileSidebar(true); setSidebarWidth(324); setPanelOpen(false);
   }
   async function pasteDrawing(context: ChartContext) {
@@ -1067,7 +1068,7 @@ export function WorkspaceApp({
     if (!name) throw new Error('Enter a template name.');
     const existing = chartTemplates.find(template => template.name.toLowerCase() === name.toLowerCase());
     if (!existing && chartTemplates.length >= 20) throw new Error('Maximum 20 chart templates.');
-    const template = { id: existing?.id ?? crypto.randomUUID(), name, settings: chartTemplateSettings(selectedChart) };
+    const template = { id: existing?.id ?? randomId(), name, settings: chartTemplateSettings(selectedChart) };
     const next = [...chartTemplates.filter(value => value.id !== template.id), template];
     localStorage.setItem(templateKey, JSON.stringify(next)); setChartTemplates(next); notify('Chart template saved.');
   }
@@ -1078,24 +1079,34 @@ export function WorkspaceApp({
       notify("Choose a market with a connected live feed.");
       return;
     }
+    const nextFrames = target.market
+      ? Object.fromEntries(
+          (
+            PROVIDERS.find(
+              (provider) => provider.id === target.market!.provider,
+            )?.timeframes ?? []
+          ).map((frame) => [frame, true]),
+        )
+      : null;
+    const nextSeconds = target.market
+      ? isSecondsInterval(w.interval, target.market.provider)
+      : false;
+    const exactAdapter =
+      target.market?.provider === 'oanda' || target.market?.provider === 'backtest';
+    const intervalSupported = !target.market || !nextFrames
+      ? true
+      : exactAdapter
+        ? Object.hasOwn(nextFrames, timeframeCode(w.interval)) ||
+          (nextSeconds && Object.hasOwn(nextFrames, Number(w.interval) + 's'))
+        : !!sourceInterval(nextFrames, w.interval, nextSeconds);
     patch({
       symbol,
       mode: "live",
       ...(target.market
         ? {
-            interval: sourceInterval(
-              Object.fromEntries(
-                (
-                  PROVIDERS.find(
-                    (provider) => provider.id === target.market!.provider,
-                  )?.timeframes ?? []
-                ).map((frame) => [frame, true]),
-              ),
-              w.interval,
-              isSecondsInterval(w.interval, target.market.provider),
-            )
+            interval: intervalSupported
               ? w.interval
-              : (target.market.intervals[0] ?? "60"),
+              : (target.market.intervals.includes('15') ? '15' : target.market.intervals[0] ?? "60"),
           }
         : {}),
     });
@@ -1136,7 +1147,7 @@ export function WorkspaceApp({
         .catch((e) => notify(e.message));
   }
   function openChartStrategy(chartId: string, strategyId: string) {
-    selectChart(chartId); setBacktestRequest({ id: crypto.randomUUID(), strategyId, chartId });
+    selectChart(chartId); setBacktestRequest({ id: randomId(), strategyId, chartId });
     setCustomScriptOpen(false); setPanel('tester'); setPanelOpen(true);
   }
   function attachStrategy(draft: BacktestDraft) {
@@ -1158,7 +1169,7 @@ export function WorkspaceApp({
       else {
         const builtin = STRATEGY_EXAMPLES.some(example => example.id === document.id);
         const saved = builtin ? (current.customScripts ?? []).find(script => script.source === document.source && !currentChartStrategies(current).some(strategy => strategy.scriptId === script.id && strategy.source !== script.source)) : undefined;
-        attachStrategy(saved ?? { ...document, id: builtin ? crypto.randomUUID() : document.id });
+        attachStrategy(saved ?? { ...document, id: builtin ? randomId() : document.id });
       }
       setDialog(null);
     } catch (cause) { notify(cause instanceof Error ? cause.message : 'Could not add strategy.'); }
@@ -1183,7 +1194,7 @@ export function WorkspaceApp({
     const next = parseCustomStrategies(existing.map(value => value.id === id ? { ...value, source, inputs: parseCustomScriptInputs(inputs) } : value));
     const scripts = (current.customScripts ?? []).map(script => script.id === strategy.scriptId ? { ...script, source, updatedAt: Date.now() } : script);
     patch({ customStrategies: next, customScripts: parseCustomScriptDocuments(scripts) });
-    setBacktestRequest({ id: crypto.randomUUID(), strategyId: id, chartId: selectedChart.id });
+    setBacktestRequest({ id: randomId(), strategyId: id, chartId: selectedChart.id });
   }
   function openAlerts() {
     if (!user) {
@@ -1496,7 +1507,7 @@ export function WorkspaceApp({
               try {
                 const copy = {
                   ...structuredClone(selectedDrawing),
-                  id: crypto.randomUUID(),
+                  id: randomId(),
                   locked: false,
                 };
                 setDrawings(parseDrawings([...w.drawings, copy]));
@@ -2069,7 +2080,7 @@ export function WorkspaceApp({
                   }}
                 />
               )}
-              {panel === 'tester' && <BacktestPanel strategyRuntime={strategyRuntime} chartId={selectedChart.id} layoutId={w.selectedLayoutId ?? undefined} replay={replay} key={selectedChart.id + ':' + w.symbol + ':' + w.interval} symbol={w.symbol} interval={w.interval} candles={replay ? replayCandles.slice(0, replayIndex + 1) : candles} strategies={selectedChart.customStrategies ?? []} locked={!!w.indicatorsLocked} request={backtestRequest?.chartId === selectedChart.id ? backtestRequest : undefined} onUpdate={updateChartStrategy} onRemove={id => patch({ customStrategies: (w.customStrategies ?? []).filter(strategy => strategy.id !== id) })} onAdd={() => { setIndicatorCategory('strategies'); setDialog('indicators'); }} onEditor={() => { setPublishedView(null); setEditingCustomScriptId(null); setCustomScriptOpen(true); }} onAddExample={() => { try { const saved = (w.customScripts ?? []).find(script => script.source === DEFAULT_STRATEGY_SOURCE); attachStrategy(saved ?? { id: crypto.randomUUID(), name: 'EMA crossover', source: DEFAULT_STRATEGY_SOURCE }); } catch (cause) { notify(cause instanceof Error ? cause.message : 'Could not add strategy.'); } }} historyLoading={market.historyLoading} historyError={market.historyError} onOlder={market.loadOlder} onClose={() => { setPanelOpen(false); setPaperMaximized(false); }} maximized={paperMaximized} onMaximize={() => setPaperMaximized(value => !value)} />}
+              {panel === 'tester' && <BacktestPanel strategyRuntime={strategyRuntime} chartId={selectedChart.id} layoutId={w.selectedLayoutId ?? undefined} replay={replay} key={selectedChart.id + ':' + w.symbol + ':' + w.interval} symbol={w.symbol} interval={w.interval} candles={replay ? replayCandles.slice(0, replayIndex + 1) : candles} strategies={selectedChart.customStrategies ?? []} locked={!!w.indicatorsLocked} request={backtestRequest?.chartId === selectedChart.id ? backtestRequest : undefined} onUpdate={updateChartStrategy} onRemove={id => patch({ customStrategies: (w.customStrategies ?? []).filter(strategy => strategy.id !== id) })} onAdd={() => { setIndicatorCategory('strategies'); setDialog('indicators'); }} onEditor={() => { setPublishedView(null); setEditingCustomScriptId(null); setCustomScriptOpen(true); }} onAddExample={() => { try { const saved = (w.customScripts ?? []).find(script => script.source === DEFAULT_STRATEGY_SOURCE); attachStrategy(saved ?? { id: randomId(), name: 'EMA crossover', source: DEFAULT_STRATEGY_SOURCE }); } catch (cause) { notify(cause instanceof Error ? cause.message : 'Could not add strategy.'); } }} historyLoading={market.historyLoading} historyError={market.historyError} onOlder={market.loadOlder} onClose={() => { setPanelOpen(false); setPaperMaximized(false); }} maximized={paperMaximized} onMaximize={() => setPaperMaximized(value => !value)} />}
               {panel === "alerts" && (
                 <AlertList
                   alerts={alerts.alerts}
@@ -2411,9 +2422,9 @@ export function WorkspaceApp({
       )}
       {(dialog === "symbol" || dialog === "add-symbol") && (
         <SymbolDialog
-          initialCategory={marketSearchEntry ? 'Options' : 'All'}
+          initialCategory={marketSearchEntry === 'options' ? 'Options' : marketSearchEntry === 'forex' ? 'Forex' : 'All'}
           initialQuery={
-            marketSearchEntry ? 'BTC' : dialog === "symbol" && item.market
+            marketSearchEntry === 'options' ? 'BTC' : marketSearchEntry === 'forex' ? '' : dialog === "symbol" && item.market
               ? item.market.assetClass === 'equity' || item.market.type==='option' ? item.market.base : item.market.base + item.market.quote
               : ""
           }
@@ -2429,7 +2440,7 @@ export function WorkspaceApp({
               ].slice(0, 32),
             })
           }
-          onClose={() => { setDialog(null); setMarketSearchEntry(false); }}
+          onClose={() => { setDialog(null); setMarketSearchEntry(null); }}
           onSelect={(symbol) =>
             dialog === "add-symbol"
               ? patch({
@@ -2450,7 +2461,7 @@ export function WorkspaceApp({
           }}
           onApply={async (source, name, inputs) => {
             const initial = useWorkspace.getState().workspace;
-            if ((initial.customIndicators ?? []).length >= 5) { notify('Add up to 5 CustomScript indicators per chart.'); return; }
+            if ((initial.customIndicators ?? []).length >= MAX_CUSTOM_SCRIPT_INSTANCES) { notify(`Add up to ${MAX_CUSTOM_SCRIPT_INSTANCES} CustomScript indicators per chart.`); return; }
             const chartId = layoutFromWorkspace(initial).activeChartId;
             try {
               await runCustomScript(source, visible, initial.symbol, initial.interval, inputs);
@@ -2460,10 +2471,10 @@ export function WorkspaceApp({
             }
             const current = useWorkspace.getState().workspace;
             if (layoutFromWorkspace(current).activeChartId !== chartId || current.symbol !== initial.symbol) { notify('Chart changed during compilation. Try again.'); return; }
-            const document = { id: crypto.randomUUID(), name, source, updatedAt: Date.now() };
+            const document = { id: randomId(), name, source, updatedAt: Date.now() };
             patch({
               customScripts: parseCustomScriptDocuments([document, ...(current.customScripts ?? []).filter(item => item.name !== document.name || item.source !== document.source)]),
-              customIndicators: parseCustomScriptInstances([...(current.customIndicators ?? []), { id: crypto.randomUUID(), scriptId: document.id, name: document.name, source: document.source, inputs }]),
+              customIndicators: parseCustomScriptInstances([...(current.customIndicators ?? []), { id: randomId(), scriptId: document.id, name: document.name, source: document.source, inputs }]),
             });
             notify(`Added ${name} to the chart.`);
           }}
@@ -2500,8 +2511,8 @@ export function WorkspaceApp({
               });
               return;
             }
-            if ((initial.customIndicators ?? []).length >= 5)
-              throw new Error("Add up to 5 CustomScript indicators per chart.");
+            if ((initial.customIndicators ?? []).length >= MAX_CUSTOM_SCRIPT_INSTANCES)
+              throw new Error(`Add up to ${MAX_CUSTOM_SCRIPT_INSTANCES} CustomScript indicators per chart.`);
             const chartId = layoutFromWorkspace(initial).activeChartId;
             await runCustomScript(script.source, visible, w.symbol, w.interval);
             const current = useWorkspace.getState().workspace;
@@ -2514,7 +2525,7 @@ export function WorkspaceApp({
             const next = parseCustomScriptInstances([
                 ...(current.customIndicators ?? []),
                 {
-                  id: crypto.randomUUID(),
+                  id: randomId(),
                   scriptId: script.id,
                   name: script.name,
                   source: script.source,
@@ -2721,6 +2732,8 @@ export function WorkspaceApp({
           mode={w.mode}
           status={market.streamStatus}
           error={market.streamError ?? market.error}
+          onSelectSource={selectSymbol}
+          onForexSearch={() => { setMarketSearchEntry('forex'); setDialog("symbol"); }}
           onSymbolSearch={() => setDialog("symbol")}
           onClose={() => setDialog(null)}
         />

@@ -1,10 +1,13 @@
 import type { Candle, CustomScriptDocument, CustomScriptInputValue, CustomScriptInstance, CustomScriptResult } from './types';
+import { isHexColor, parseIndicatorStyle } from './indicator-style';
 import { publicationId, type PublishedReference } from './publications';
 
 // Custom strategy execution is intentionally limited to the built-in manifests
 // below. Arbitrary source text is never evaluated in Community edition.
 export const MAX_CUSTOM_SCRIPT_SOURCE = 20_000;
 export const MAX_CUSTOM_SCRIPT_BARS = 5_000;
+export const MAX_CUSTOM_SCRIPT_DOCUMENTS = 50;
+export const MAX_CUSTOM_SCRIPT_INSTANCES = 25;
 
 export function validateCustomScriptSource(source: string) {
   if (typeof source !== 'string' || !source.trim() || source.length > MAX_CUSTOM_SCRIPT_SOURCE) throw new Error('Script must contain 1–20,000 characters.');
@@ -33,7 +36,7 @@ export function parseCustomScriptInputs(input: unknown): Record<string, CustomSc
   return result;
 }
 export function parseCustomScriptDocuments(input: unknown): CustomScriptDocument[] {
-  if (!Array.isArray(input) || input.length > 10) throw new Error('Save up to 10 scripts.');
+  if (!Array.isArray(input) || input.length > MAX_CUSTOM_SCRIPT_DOCUMENTS) throw new Error(`Save up to ${MAX_CUSTOM_SCRIPT_DOCUMENTS} scripts.`);
   const ids = new Set<string>();
   return input.map(value => {
     if (!value || !validId(value.id) || ids.has(value.id) || !validName(value.name) || !Number.isFinite(value.updatedAt) || value.updatedAt < 0) throw new Error('Invalid saved script');
@@ -42,13 +45,15 @@ export function parseCustomScriptDocuments(input: unknown): CustomScriptDocument
   });
 }
 export function parseCustomScriptInstances(input: unknown): CustomScriptInstance[] {
-  if (!Array.isArray(input) || input.length > 5) throw new Error('Add up to 5 scripts per chart.');
+  if (!Array.isArray(input) || input.length > MAX_CUSTOM_SCRIPT_INSTANCES) throw new Error(`Add up to ${MAX_CUSTOM_SCRIPT_INSTANCES} scripts per chart.`);
   const ids = new Set<string>();
   return input.map(value => {
     if (!value || !validId(value.id) || ids.has(value.id) || !validId(value.scriptId) || !validName(value.name) || (value.hidden !== undefined && typeof value.hidden !== 'boolean')) throw new Error('Invalid chart script');
     validateCustomScriptSource(value.source); ids.add(value.id);
     if (value.publication !== undefined && (!publicationId(value.publication?.id) || !Number.isSafeInteger(value.publication?.version) || value.publication.version < 1 || value.publication.version > 200)) throw new Error('Invalid publication reference');
-    return { id: value.id, scriptId: value.scriptId, name: value.name.trim(), source: value.source, inputs: parseCustomScriptInputs(value.inputs ?? {}), ...(value.hidden !== undefined ? { hidden: value.hidden } : {}), ...(value.publication ? { publication: { id: value.publication.id, version: value.publication.version } } : {}) };
+    const style = value.style !== undefined ? parseIndicatorStyle(value.style) : undefined;
+    const color = isHexColor(value.color) ? value.color.slice(0, 7) : undefined;
+    return { id: value.id, scriptId: value.scriptId, name: value.name.trim(), source: value.source, inputs: parseCustomScriptInputs(value.inputs ?? {}), ...(value.hidden !== undefined ? { hidden: value.hidden } : {}), ...(style ? { style } : {}), ...(color ? { color } : {}), ...(value.publication ? { publication: { id: value.publication.id, version: value.publication.version } } : {}) };
   });
 }
 export function parseCustomStrategies(input: unknown): CustomScriptInstance[] {

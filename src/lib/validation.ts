@@ -6,6 +6,7 @@ import { activeChart, chartCount, chartFields } from './layouts';
 import { DRAWING_SPECS, parseDrawings, parseDrawingStyle } from './drawings';
 import { DEFAULT_VHATKAR, parseVhatkarSettings } from './vhatkar';
 import { parseIndicatorSettings } from './indicator-settings';
+import { parseIndicatorStyle } from './indicator-style';
 import { parseChartStyleSettings } from './price-charts';
 import { parseCustomScriptDocuments, parseCustomScriptInstances, parseCustomStrategies } from './customScript';
 import { parseWatchlists } from './watchlists';
@@ -24,7 +25,8 @@ export function parseChartLayout(input: unknown): ChartLayout {
     if (!Array.isArray(c.indicators) || c.indicators.length > Object.keys(INDICATOR_INFO).length || new Set(c.indicators).size !== c.indicators.length || c.indicators.some(i => !Object.hasOwn(INDICATOR_INFO, i))) throw new Error('Invalid chart indicators');
     if (c.volumeOverlay !== undefined && typeof c.volumeOverlay !== 'boolean') throw new Error('Invalid volume placement');
     if (c.timezone !== undefined && !['UTC', 'Asia/Kolkata'].includes(c.timezone)) throw new Error('Invalid chart timezone');
-    return { id: c.id, ...chartFields(c), ...(c.chartStyleSettings !== undefined ? { chartStyleSettings: parseChartStyleSettings(c.chartStyleSettings) } : {}), ...(c.customIndicators !== undefined ? { customIndicators: parseCustomScriptInstances(c.customIndicators) } : {}), ...(c.customStrategies !== undefined ? { customStrategies: parseCustomStrategies(c.customStrategies) } : {}), ...(c.indicatorSettings !== undefined ? { indicatorSettings: parseIndicatorSettings(c.indicatorSettings) } : {}), ...(c.vhatkar !== undefined ? { vhatkar: parseVhatkarSettings(c.vhatkar) } : {}) };
+    const indicatorStyles = c.indicatorStyles !== undefined ? parseIndicatorStyle(c.indicatorStyles) : undefined;
+    return { id: c.id, ...chartFields(c), ...(c.chartStyleSettings !== undefined ? { chartStyleSettings: parseChartStyleSettings(c.chartStyleSettings) } : {}), ...(c.customIndicators !== undefined ? { customIndicators: parseCustomScriptInstances(c.customIndicators) } : {}), ...(c.customStrategies !== undefined ? { customStrategies: parseCustomStrategies(c.customStrategies) } : {}), ...(c.indicatorSettings !== undefined ? { indicatorSettings: parseIndicatorSettings(c.indicatorSettings) } : {}), ...(indicatorStyles ? { indicatorStyles } : {}), ...(c.vhatkar !== undefined ? { vhatkar: parseVhatkarSettings(c.vhatkar) } : {}) };
   });
   if (!charts.slice(0, chartCount(value.arrangement)).some(c => c.id === value.activeChartId)) throw new Error('Active chart must be visible');
   if (value.syncTimeframe && charts.some(c => c.interval !== charts[0].interval)) throw new Error('Linked timeframes must match');
@@ -66,6 +68,8 @@ export function parseWorkspace(input: unknown): Workspace {
   if (v.customIndicators !== undefined) drawingSettings.customIndicators = parseCustomScriptInstances(v.customIndicators);
   if (v.customStrategies !== undefined) drawingSettings.customStrategies = parseCustomStrategies(v.customStrategies);
   if (v.indicatorSettings !== undefined) drawingSettings.indicatorSettings = parseIndicatorSettings(v.indicatorSettings);
+  if (v.indicatorStyles !== undefined) { const indicatorStyles = parseIndicatorStyle(v.indicatorStyles); if (indicatorStyles) drawingSettings.indicatorStyles = indicatorStyles; }
+  if (v.theme !== undefined) { if (!['light', 'dark'].includes(v.theme)) throw new Error('Invalid theme'); drawingSettings.theme = v.theme; }
   if (v.chartStyleSettings !== undefined) drawingSettings.chartStyleSettings = parseChartStyleSettings(v.chartStyleSettings);
   if (v.vhatkar !== undefined) drawingSettings.vhatkar = parseVhatkarSettings(v.vhatkar);
   for (const key of ['drawingMagnet', 'drawingsLocked', 'drawingsHidden', 'stayInDrawingMode', 'volumeOverlay', 'referenceStyle', 'snapToIndicators', 'indicatorsHidden', 'positionsHidden', 'indicatorsLocked', 'removeLockedDrawings', 'valuesOnLongPress'] as const) if (v[key] !== undefined) {

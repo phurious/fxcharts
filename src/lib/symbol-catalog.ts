@@ -1,4 +1,5 @@
-import { ENABLED_PROVIDERS, marketDisplay, marketExpired, parseMarketKey, providerName, type MarketRef } from './markets';
+import { ENABLED_PROVIDERS, marketDisplay, marketExpired, parseMarketKey, providerIntervals, providerName, type MarketRef } from './markets';
+import { OANDA_PAIRS } from './forex-pairs';
 import type { Interval } from './types';
 import type { CatalogSnapshot, PackedCatalog } from './catalog-types';
 const INTERVALS: Interval[] = ['1', '5', '15', '60', '240', '1440'];
@@ -8,15 +9,52 @@ export type SymbolGroup = { id: string; markets: MarketRef[] };
 export function groupMarketResults(markets: MarketRef[]): SymbolGroup[] {
   const groups = new Map<string, SymbolGroup>();
   for (const market of markets) {
-    const id = market.type==='option'?market.key:[market.provider, market.base, market.type].join('|');
+    const id = market.type==='option' || Object.hasOwn(ADAPTER_PROVIDERS, market.provider) ? market.key : [market.provider, market.base, market.type].join('|');
     const group = groups.get(id);
     if (group) group.markets.push(market); else groups.set(id, { id, markets: [market] });
   }
   return [...groups.values()];
 }
-const PRIORITY = ['binance', 'bybit', 'okx', 'kraken', 'coinbase', 'binanceusdm', 'bitget', 'delta-india'];
-const BASES = ['BTC', 'ETH', 'SOL', 'XRP', 'DOGE', 'ADA', 'XAUT'];
-const NAMES: Record<string, string> = { BTC: 'BITCOIN', ETH: 'ETHEREUM', SOL: 'SOLANA', XRP: 'RIPPLE', DOGE: 'DOGECOIN', ADA: 'CARDANO', XAUT: 'TETHER GOLD', AVAX: 'AVALANCHE', LINK: 'CHAINLINK', DOT: 'POLKADOT', LTC: 'LITECOIN', BCH: 'BITCOIN CASH', BNB: 'BINANCE COIN', UNI: 'UNISWAP', SHIB: 'SHIBA INU', TRX: 'TRON', XLM: 'STELLAR', ATOM: 'COSMOS' };
+const PRIORITY = ['oanda', 'backtest', 'binance', 'bybit', 'okx', 'kraken', 'coinbase', 'binanceusdm', 'bitget', 'delta-india'];
+const BASES = ['EUR', 'GBP', 'USD', 'XAU', 'XAG', 'BTC', 'ETH', 'SOL', 'XRP', 'DOGE', 'ADA', 'XAUT'];
+const NAMES: Record<string, string> = { EUR: 'EURO FOREX', GBP: 'BRITISH POUND FOREX', USD: 'US DOLLAR FOREX', AUD: 'AUSTRALIAN DOLLAR FOREX', NZD: 'NEW ZEALAND DOLLAR FOREX', XAU: 'GOLD', XAG: 'SILVER', BTC: 'BITCOIN', ETH: 'ETHEREUM', SOL: 'SOLANA', XRP: 'RIPPLE', DOGE: 'DOGECOIN', ADA: 'CARDANO', XAUT: 'TETHER GOLD', AVAX: 'AVALANCHE', LINK: 'CHAINLINK', DOT: 'POLKADOT', LTC: 'LITECOIN', BCH: 'BITCOIN CASH', BNB: 'BINANCE COIN', UNI: 'UNISWAP', SHIB: 'SHIBA INU', TRX: 'TRON', XLM: 'STELLAR', ATOM: 'COSMOS' };
+const ADAPTER_PROVIDERS: Record<string, true> = { oanda: true, backtest: true };
+
+export function adapterCatalogs(now = Date.now()): SymbolCatalog {
+  const oandaIntervals = providerIntervals('oanda');
+  const oandaMarkets: MarketRef[] = Object.entries(OANDA_PAIRS).map(([pair, label]) => {
+    const [base, quote] = pair.split('/');
+    const commodity = base === 'XAU' || base === 'XAG';
+    const pricePrecision = commodity ? 2 : quote === 'JPY' ? 3 : 5;
+    return {
+      key: 'oanda:' + pair,
+      provider: 'oanda',
+      exchangeSymbol: pair,
+      base,
+      quote,
+      type: 'spot',
+      pricePrecision,
+      intervals: oandaIntervals,
+      name: label + ' · Oanda forex',
+      ...(commodity ? { assetClass: 'commodity' as const, assetKind: 'metal' as const } : {}),
+    };
+  });
+  const backtestMarket: MarketRef = {
+    key: 'backtest:EUR/USD',
+    provider: 'backtest',
+    exchangeSymbol: 'EUR/USD',
+    base: 'EUR',
+    quote: 'USD',
+    type: 'spot',
+    pricePrecision: 5,
+    intervals: providerIntervals('backtest'),
+    name: 'Euro / U.S. Dollar · Backtest archive',
+  };
+  return {
+    oanda: { updated: now, markets: oandaMarkets },
+    backtest: { updated: now, markets: [backtestMarket] },
+  };
+}
 export function decodeCatalog(provider: string, packed: PackedCatalog): ProviderCatalog {
   if (!ENABLED_PROVIDERS.some(item => item.id === provider) || !Number.isFinite(packed?.updated) || !Array.isArray(packed.rows)) throw new Error('Invalid exchange catalogue.');
   const seen = new Set<string>();
@@ -33,7 +71,7 @@ export function decodeCatalog(provider: string, packed: PackedCatalog): Provider
       for(const key of ['expiry','contractSize','settlementPrice'] as const)if(typeof raw[key]==='number'&&Number.isFinite(raw[key])&&Number(raw[key])>=0)metadata[key]=raw[key];
       if(typeof raw.active==='boolean')metadata.active=raw.active;
     }
-    return [{ ...market,...metadata, intervals: INTERVALS.filter((_, index) => row[2] & (1 << index)), ...(typeof row[1] === 'number' && Number.isInteger(row[1]) && row[1] >= 0 && row[1] <= 12 ? { pricePrecision: row[1] } : {}) } as MarketRef];
+    return [{ ...market,...metadata, intervals: Object.hasOwn(ADAPTER_PROVIDERS, provider) ? providerIntervals(provider) : INTERVALS.filter((_, index) => row[2] & (1 << index)), ...(typeof row[1] === 'number' && Number.isInteger(row[1]) && row[1] >= 0 && row[1] <= 12 ? { pricePrecision: row[1] } : {}) } as MarketRef];
   });
   return { updated: packed.updated, markets };
 }
@@ -57,7 +95,7 @@ export function searchLocalCatalog(catalog: SymbolCatalog, query: string, provid
     if (provider !== 'all' && id !== provider || namedProvider && id !== namedProvider) continue;
     for (const market of source.markets) {
       if (marketExpired(market)||market.active===false)continue;
-      if (type !== 'all' && !(type === 'derivatives' ? market.type !== 'spot' : type==='rwa'?['rwa','commodity'].includes(market.assetClass??''):type==='crypto'?!market.assetClass:market.type === type)) continue;
+      if (type !== 'all' && !(type === 'derivatives' ? market.type !== 'spot' : type==='rwa'?['rwa','commodity'].includes(market.assetClass??''):type==='crypto'?!market.assetClass && !Object.hasOwn(ADAPTER_PROVIDERS, id):market.type === type)) continue;
       let keys = searchKeys.get(market);
       if (!keys) { keys = { display: normalize(marketDisplay(market)), text: normalize([marketDisplay(market), market.key,market.name??'',market.nativeId??'',market.assetKind??'', providerName(id), NAMES[market.base] ?? ''].join(' ')) }; searchKeys.set(market, keys); }
       if (tokens.some(token => !keys.text.includes(token))) continue;
@@ -72,12 +110,15 @@ export function searchLocalCatalog(catalog: SymbolCatalog, query: string, provid
 let initial: Promise<SymbolCatalog> | undefined;
 export async function loadLocalCatalog(): Promise<SymbolCatalog> {
   if (!initial) initial = (async () => {
-    const catalog = decodeSnapshot((await import('./catalog-snapshot')).default);
+    const catalog: SymbolCatalog = {
+      ...decodeSnapshot((await import('./catalog-snapshot')).default),
+      ...adapterCatalogs(),
+    };
     try {
       const db = await openCache();
       const rows = await new Promise<{ id: string; catalog: PackedCatalog }[]>((resolve, reject) => { const request = db.transaction('providers').objectStore('providers').getAll(); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
       db.close();
-      for (const row of rows) try { const saved = decodeCatalog(row.id, row.catalog); if (saved.updated > (catalog[row.id]?.updated ?? 0)) catalog[row.id] = saved; } catch { /* Ignore invalid cached providers. */ }
+      for (const row of rows) try { if (Object.hasOwn(ADAPTER_PROVIDERS, row.id)) continue; const saved = decodeCatalog(row.id, row.catalog); if (saved.updated > (catalog[row.id]?.updated ?? 0)) catalog[row.id] = saved; } catch { /* Ignore invalid cached providers. */ }
     } catch { /* Bundled search also works when browser storage is unavailable. */ }
     return catalog;
   })().catch(error => { initial = undefined; throw error; });

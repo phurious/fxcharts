@@ -3,6 +3,7 @@ import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import type { CustomScriptDocument, CustomScriptInput, CustomScriptInputValue, CustomScriptResult } from '@/lib/types';
 import { MAX_CUSTOM_SCRIPT_SOURCE, parseCustomScriptDocuments } from '@/lib/customScript';
 import { Modal } from './modal';
+import { randomId } from '@/lib/uuid';
 
 export const PINE_STARTER = `//@version=5
 indicator("My Script", overlay=false)
@@ -79,7 +80,7 @@ export const PineEditor = memo(function PineEditor({
     if (!name.trim()) { setError('Script name is required.'); return; }
     if (source.length > MAX_CUSTOM_SCRIPT_SOURCE) { setError(`Script is over the ${MAX_CUSTOM_SCRIPT_SOURCE.toLocaleString()} character limit.`); return; }
     try {
-      const document = { id: initialDocument?.id ?? crypto.randomUUID(), name: name.trim(), source, updatedAt: Date.now() };
+      const document = { id: initialDocument?.id ?? randomId(), name: name.trim(), source, updatedAt: Date.now() };
       onSave(document);
       setSaveMessage('Saved. Find it under My scripts in the indicators dialog.');
       setError(null);

@@ -1,5 +1,6 @@
 import { isSupportedSymbol } from './instruments';
 import type { NamedWatchlist, Workspace } from './types';
+import { randomId } from './uuid';
 
 export const MAX_WATCHLISTS=20, MAX_WATCHLIST_SYMBOLS=32;
 export function watchlistName(value:unknown):string{
@@ -28,7 +29,7 @@ function changes(lists:NamedWatchlist[],activeId:string):Partial<Workspace>{
   const parsed=parseWatchlists(lists),active=parsed.find(list=>list.id===activeId);if(!active)throw new Error('The active watchlist must exist.');
   return {watchlists:parsed,activeWatchlistId:activeId,watchlist:[...active.symbols]};
 }
-export function createWatchlist(workspace:Workspace,name:string,id:string=crypto.randomUUID()){
+export function createWatchlist(workspace:Workspace,name:string,id:string=randomId()){
   const {lists}=watchlistState(workspace);if(lists.length>=MAX_WATCHLISTS)throw new Error('Maximum 20 watchlists. Delete an unused list first.');
   return changes([...lists,{id,name:watchlistName(name),symbols:[]}],id);
 }

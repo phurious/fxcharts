@@ -10,6 +10,7 @@ import { GoogleSignIn } from './google-sign-in';
 import type { User } from '@/lib/types';
 import { WorkspaceApp } from './workspace-app';
 import { Modal } from './modal';
+import { randomId } from '@/lib/uuid';
 
 type AccountSession = { user: User; csrfToken: string };
 type SessionResponse = (AccountSession | { user: null }) & { backend?: 'sqlite' | 'supabase' };
@@ -92,7 +93,7 @@ export function AccountApp() {
       useWorkspace.getState().reset();
     };
   }, [refresh, apply]);
-  function publishChange() { try { localStorage.setItem('firstchartview-account-event', crypto.randomUUID()); } catch { /* Focus/polling also reconcile sessions. */ } }
+  function publishChange() { try { localStorage.setItem('firstchartview-account-event', randomId()); } catch { /* Focus/polling also reconcile sessions. */ } }
   async function logout() {
     loggingOut.current = true;
     revision.current++;

@@ -3,6 +3,7 @@ import { chartFields } from './layouts';
 import { parseDrawings } from './drawings';
 import { parseWorkspace } from './validation';
 import { DEFAULT_WORKSPACE } from './instruments';
+import { randomId } from './uuid';
 
 export type ChartContext = {
   chartId: string; symbol: string; interval: Interval; x: number; y: number;
@@ -36,7 +37,7 @@ export function pastedDrawings(text: string, target: { symbol: string; chartId: 
   if (value?.type !== 'firstchartview-drawings' || value.version !== 1) throw new Error('Clipboard does not contain a copied chart drawing. Select a drawing and copy it first.');
   const drawings = parseDrawings(value.drawings), first = drawings[0]?.points[0];
   if (!first) throw new Error('Clipboard does not contain a valid chart drawing.');
-  const moved = drawings.map(drawing => ({ ...drawing, id: crypto.randomUUID(), symbol: target.symbol, chartId: target.chartId, layoutId: target.layoutId, locked: false,
+  const moved = drawings.map(drawing => ({ ...drawing, id: randomId(), symbol: target.symbol, chartId: target.chartId, layoutId: target.layoutId, locked: false,
     points: drawing.points.map(point => ({ time: point.time + target.time - first.time, price: point.price + target.price - first.price })) }));
   const valid = parseDrawings(moved);
   if (valid.length !== moved.length) throw new Error('The drawing cannot be pasted at this price or time.');
