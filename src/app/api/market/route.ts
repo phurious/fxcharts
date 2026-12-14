@@ -23,7 +23,13 @@ export async function GET(request: Request) {
     instrument(symbol);
     if (candlesOnly && quotesOnly) throw new Error('Choose a candle or quote request, not both.');
     if (watched.length > (quotesOnly ? 64 : 32) || watched.some(value => !isSupportedSymbol(value))) throw new Error('Invalid watchlist selection.');
-    if (quotesOnly) return Response.json({ quotes: await getQuotes('live', undefined, watched), mode: 'live', fetchedAt: Date.now() }, { headers: browserDataHeaders(DATA_CACHE_SECONDS.market) });
+    if (quotesOnly) {
+      const hasOanda = watched.some(value => parseMarketKey(value)?.provider === 'oanda');
+      return Response.json(
+        { quotes: await getQuotes('live', undefined, watched), mode: 'live', fetchedAt: Date.now() },
+        { headers: browserDataHeaders(hasOanda ? 0 : DATA_CACHE_SECONDS.market) },
+      );
+    }
 
     const providerId = parseMarketKey(symbol)?.provider;
     const adapterMarket = providerId === 'oanda' || providerId === 'backtest';
@@ -37,6 +43,20 @@ export async function GET(request: Request) {
     // parsed market metadata rides along for the client to register.
     const marketRef = !snapshot ? parseMarketKey(symbol) : null;
     const source = snapshot ? null : sourceInterval(Object.fromEntries((PROVIDERS.find(provider => provider.id === (item.market?.provider ?? (item.deltaSymbol ? 'delta-india' : 'kraken')))?.timeframes ?? []).map(frame => [frame, true])), interval as Interval);
-    return Response.json({ candles, candleSource: 'exchange', quotes, mode: 'live', historyStorage: 'disabled', ...(snapshot ? { market: snapshot.market } : marketRef ? { market: marketRef } : {}), ...(snapshot?.aggregation ? { aggregation: snapshot.aggregation } : source && source !== interval ? { aggregation: { sourceInterval: source, interval } } : {}), provider: item.exchange ?? PROVIDERS.find(provider => provider.id === (item.market?.provider ?? (item.deltaSymbol ? 'delta-india' : 'kraken')))?.name ?? (item.deltaSymbol ? 'Delta Exchange India' : 'Kraken'), fetchedAt: Date.now(), pollingSeconds: 15 }, { headers: browserDataHeaders(DATA_CACHE_SECONDS.market) });
+    return Response.json(
+      {
+        candles,
+        candleSource: 'exchange',
+        quotes,
+        mode: 'live',
+        historyStorage: 'disabled',
+        ...(snapshot ? { market: snapshot.market } : marketRef ? { market: marketRef } : {}),
+        ...(snapshot?.aggregation ? { aggregation: snapshot.aggregation } : source && source !== interval ? { aggregation: { sourceInterval: source, interval } } : {}),
+        provider: item.exchange ?? PROVIDERS.find(provider => provider.id === (item.market?.provider ?? (item.deltaSymbol ? 'delta-india' : 'kraken')))?.name ?? (item.deltaSymbol ? 'Delta Exchange India' : 'Kraken'),
+        fetchedAt: Date.now(),
+        ...(providerId === 'oanda' ? {} : { pollingSeconds: 15 }),
+      },
+      { headers: browserDataHeaders(providerId === 'oanda' ? 0 : DATA_CACHE_SECONDS.market) },
+    );
   } catch (error) { return errorResponse(error, 502); }
 }

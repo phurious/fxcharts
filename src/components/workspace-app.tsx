@@ -289,7 +289,7 @@ export function WorkspaceApp({
   // hoisted above `config` because slots derive from it.
   const item = instrument(w.symbol);
   const providerId = item.market?.provider ?? (item.deltaSymbol ? "delta-india" : "kraken");
-  const tickCharts = providerId === 'backtest';
+  const tickCharts = providerId === 'backtest' || providerId === 'oanda';
   const config = layoutFromWorkspace(w),
     selectedChart = activeChart(config),
     slots = visibleCharts(config).map(slot => tickCharts || slot.chartType !== 'ticks' ? slot : { ...slot, chartType: 'candles' as const });
@@ -471,8 +471,8 @@ export function WorkspaceApp({
       PROVIDERS.find((provider) => provider.id === providerId)?.timeframes ?? []
     ).map((frame) => [frame, true]),
   );
-  // Adapter archives serve only their exact frames — no fallback aggregation.
-  const availableInterval = (value: Interval) => providerId === 'backtest' || providerId === 'oanda'
+  // Backtest archive serves only its exact DuckDB frames (seconds vs minutes); Oanda aggregates composite frames.
+  const availableInterval = (value: Interval) => providerId === 'backtest'
     ? Object.hasOwn(providerFrames, timeframeCode(value)) || seconds && Object.hasOwn(providerFrames, Number(value) + 's') ? value : null
     : sourceInterval(providerFrames, value, seconds);
   const workerHealthy =
@@ -1091,8 +1091,7 @@ export function WorkspaceApp({
     const nextSeconds = target.market
       ? isSecondsInterval(w.interval, target.market.provider)
       : false;
-    const exactAdapter =
-      target.market?.provider === 'oanda' || target.market?.provider === 'backtest';
+    const exactAdapter = target.market?.provider === 'backtest';
     const intervalSupported = !target.market || !nextFrames
       ? true
       : exactAdapter

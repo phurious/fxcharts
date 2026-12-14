@@ -40,7 +40,10 @@ describe('Oanda & Backtest symbol catalog', () => {
     expect(catalogs.backtest.markets).toHaveLength(1);
 
     const eurusd = catalogs.oanda.markets.find(m => m.key === 'oanda:EUR/USD')!;
+    expect(eurusd.intervals).toContain('1');
+    expect(eurusd.intervals).toContain('3');
     expect(eurusd.intervals).toContain('30');
+    expect(eurusd.intervals).toContain('45');
     expect(eurusd.intervals).toContain('10080');
     expect(eurusd.intervals).toContain('1M');
     expect(eurusd.pricePrecision).toBe(5);
@@ -92,6 +95,117 @@ describe('Charts.Web indicator instance validation', () => {
       expect(ws.customIndicators).toHaveLength(8);
     } finally {
       vi.stubGlobal('crypto', original);
+    }
+  });
+});
+
+describe('Oanda real-time v20 pricing stream & forming candle fusion', () => {
+  it('retains the live forming candle (complete: false) and streams 4+ ticks/sec into quotes and candles', async () => {
+    const { PROVIDERS } = await import('../src/lib/markets');
+    const oandaProvider = PROVIDERS.find(p => p.id === 'oanda')!;
+    expect(oandaProvider.streamCandles).toBe(true);
+    expect(oandaProvider.streamQuotes).toBe(true);
+
+    const originalFetch = globalThis.fetch;
+    const prevToken = process.env.FXCHARTS_OANDA_TOKEN;
+    const prevAcct = process.env.FXCHARTS_OANDA_ACCOUNT_ID;
+    process.env.FXCHARTS_OANDA_TOKEN = 'test-token';
+    process.env.FXCHARTS_OANDA_ACCOUNT_ID = '101-001-0000000-001';
+
+    const encoder = new TextEncoder();
+    let streamController!: ReadableStreamDefaultController<Uint8Array>;
+
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/pricing/stream')) {
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            streamController = controller;
+          },
+        });
+        return new Response(body, { status: 200, headers: { 'Content-Type': 'application/octet-stream' } });
+      }
+      if (url.includes('/instruments/EUR_USD/candles')) {
+        const hasCursor = url.includes('to=');
+        return Response.json({
+          instrument: 'EUR_USD',
+          candles: [
+            { time: '2026-12-14T02:00:00.000000000Z', volume: 120, mid: { o: '1.07700', h: '1.07760', l: '1.07680', c: '1.07740' }, complete: true },
+            { time: '2026-12-14T02:15:00.000000000Z', volume: 45, mid: { o: '1.07740', h: '1.07810', l: '1.07730', c: '1.07790' }, complete: false },
+          ],
+          ...(hasCursor ? {} : {}),
+        });
+      }
+      return Response.json({ prices: [] });
+    }));
+
+    try {
+      const { getOandaCandles, subscribeOandaStream } = await import('../src/server/oanda');
+
+      // Live snapshot keeps complete:false; historical cursor (`until`) drops incomplete boundary bar.
+      const liveBars = await getOandaCandles('EUR/USD', '15', 2, 'M');
+      expect(liveBars).toHaveLength(2);
+      expect(liveBars[1].close).toBe(1.0779);
+
+      const historyBars = await getOandaCandles('EUR/USD', '15', 2, 'M', 1_797_215_000);
+      expect(historyBars).toHaveLength(1);
+
+      const quoteUpdates: number[] = [];
+      const candleUpdates: { time: number; open: number; high: number; low: number; close: number; volume: number }[] = [];
+
+      const unsubQuote = subscribeOandaStream('oanda:EUR/USD', null, msg => {
+        if (msg.update?.kind === 'quote') quoteUpdates.push(msg.update.quote.price);
+      });
+      const unsubCandle = subscribeOandaStream('oanda:EUR/USD', '15', msg => {
+        if (msg.update?.kind === 'candle') candleUpdates.push(msg.update.candle);
+      });
+
+      // Wait for 35ms stream coalescer + initial seed resolution.
+      await new Promise(resolve => setTimeout(resolve, 80));
+      expect(streamController).toBeDefined();
+
+      // Emit 4 sub-second ticks within 1 second (250ms apart), then 1 rollover tick in the next M15 bar.
+      const ticks = [
+        { time: '2026-12-14T02:23:00.100000000Z', bid: '1.07800', ask: '1.07810' }, // mid 1.07805
+        { time: '2026-12-14T02:23:00.350000000Z', bid: '1.07820', ask: '1.07830' }, // mid 1.07825 -> new high!
+        { time: '2026-12-14T02:23:00.600000000Z', bid: '1.07710', ask: '1.07720' }, // mid 1.07715 -> new low!
+        { time: '2026-12-14T02:23:00.850000000Z', bid: '1.07780', ask: '1.07790' }, // mid 1.07785
+        { time: '2026-12-14T02:30:00.050000000Z', bid: '1.07790', ask: '1.07800' }, // mid 1.07795 -> new 02:30 M15 bar!
+      ];
+      for (const tick of ticks) {
+        const line = JSON.stringify({
+          type: 'PRICE',
+          instrument: 'EUR_USD',
+          time: tick.time,
+          bids: [{ price: tick.bid }],
+          asks: [{ price: tick.ask }],
+        }) + '\n';
+        streamController.enqueue(encoder.encode(line));
+      }
+
+      await new Promise(resolve => setTimeout(resolve, 40));
+
+      expect(quoteUpdates).toEqual([1.07805, 1.07825, 1.07715, 1.07785, 1.07795]);
+      const m15Bucket = Date.parse('2026-12-14T02:15:00Z') / 1000;
+      const nextBucket = Date.parse('2026-12-14T02:30:00Z') / 1000;
+      const formedBars = candleUpdates.filter(c => c.time === m15Bucket);
+      const lastFormed = formedBars.at(-1)!;
+      expect(lastFormed.open).toBe(1.0774); // Preserved seeded open!
+      expect(lastFormed.high).toBe(1.07825); // Expanded high wick!
+      expect(lastFormed.low).toBe(1.07715); // Expanded low wick!
+      expect(lastFormed.close).toBe(1.07785); // Updated close on 4th tick!
+      expect(lastFormed.volume).toBe(49); // 45 seeded + 4 live ticks!
+
+      const rolledBar = candleUpdates.find(c => c.time === nextBucket)!;
+      expect(rolledBar).toEqual({ time: nextBucket, open: 1.07795, high: 1.07795, low: 1.07795, close: 1.07795, volume: 1 });
+
+      unsubQuote();
+      unsubCandle();
+      try { streamController.close(); } catch {}
+    } finally {
+      vi.stubGlobal('fetch', originalFetch);
+      if (prevToken === undefined) delete process.env.FXCHARTS_OANDA_TOKEN; else process.env.FXCHARTS_OANDA_TOKEN = prevToken;
+      if (prevAcct === undefined) delete process.env.FXCHARTS_OANDA_ACCOUNT_ID; else process.env.FXCHARTS_OANDA_ACCOUNT_ID = prevAcct;
     }
   });
 });

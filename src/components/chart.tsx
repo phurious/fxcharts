@@ -392,7 +392,19 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
             const kind = latest.current.chartType;
             const ohlc = ['bars', 'candles', 'hollow-candles', 'volume-candles', 'hlc-area', 'high-low', 'heikin-ashi', ...PRICE_CHART_TYPES, ...PROFILE_CHART_TYPES].includes(kind);
             const display = PROFILE_CHART_TYPES.includes(kind) ? latest.current.profileData ?? data : ohlc ? candleDisplayData(data, kind) : data;
-            const tickPoints = kind === 'ticks' ? (latest.current.trades ?? []).filter(trade => trade.price > 0).map(trade => ({ time: toChartTime(trade.time / 1000), value: trade.price })) : null;
+            const tickPoints = kind === 'ticks' ? (() => {
+              const out: { time: UTCTimestamp; value: number }[] = [];
+              for (const trade of latest.current.trades ?? []) {
+                if (!(trade.price > 0) || !Number.isFinite(trade.time)) continue;
+                const t = toChartTime(trade.time / 1000);
+                if (out.length && t <= out[out.length - 1].time) {
+                  if (t === out[out.length - 1].time) out[out.length - 1].value = trade.price;
+                  continue;
+                }
+                out.push({ time: t, value: trade.price });
+              }
+              return out;
+            })() : null;
             const values = tickPoints ?? (ohlc ? display.map(c => ({ ...c, time: toChartTime(c.time) })) : kind === 'columns' ? data.map(c => ({ time: toChartTime(c.time), value: c.close, color: c.close >= c.open ? latest.current.__palette!.up : latest.current.__palette!.down })) : line(close));
             if (kind === 'baseline') series.applyOptions({ baseValue: { type: 'price', price: data[0].close } });
             if (container.current) { container.current.dataset.mainSeriesType = series.seriesType(); container.current.dataset.mainSeriesClose = String(display.at(-1)!.close); }
@@ -404,6 +416,7 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
             const direction = kind === 'baseline' ? last.close >= data[0].close : kind === 'hollow-candles' ? last.close >= (display.at(-2)?.close ?? last.open) : last.close >= last.open;
             const color = kind === 'ticks' ? latest.current.__palette!.blue : ohlc ? colors.get(last.time) ?? (direction ? latest.current.__palette!.up : latest.current.__palette!.down) : ['baseline', 'columns'].includes(kind) ? direction ? latest.current.__palette!.up : latest.current.__palette!.down : latest.current.__palette!.blue;
             lastPriceLabel.current = { time: data.at(-1)!.sourceTime ?? data.at(-1)!.time, price: last.close, color };
+            updateCountdown();
             if (kind === 'ticks') {
               series.setData(tickPoints as { time: UTCTimestamp; value: number }[]);
               if (container.current) container.current.dataset.mainSeriesClose = String(tickPoints?.at(-1)?.value ?? last.close);

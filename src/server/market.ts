@@ -76,7 +76,7 @@ export async function getQuotes(mode: FeedMode, selectedSymbol?: string, watched
   if (mode === 'demo') return demoQuotes();
   const qualified = [...new Set([...(selectedSymbol ? [selectedSymbol] : []), ...watched])].filter(symbol => {
     const parsed = parseMarketKey(symbol);
-    return !!parsed && parsed.provider !== 'backtest';
+    return !!parsed && parsed.provider !== 'backtest' && parsed.provider !== 'oanda';
   });
   const oandaMarkets = [...new Set([...(selectedSymbol ? [selectedSymbol] : []), ...watched])].filter(symbol => parseMarketKey(symbol)?.provider === 'oanda');
   const results = await Promise.allSettled([

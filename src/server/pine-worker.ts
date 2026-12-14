@@ -54,7 +54,7 @@ export async function pineWorkerCall<T extends Record<string, unknown> = Record<
   const child = ensureWorker();
   const id = state.nextId++;
   const request = pineWorkerRequest(op, params, id);
-  if (state.pending.size > 8) throw new Error('Pine worker is busy. Try again shortly.');
+  if (state.pending.size > 64) throw new Error('Pine worker is busy. Try again shortly.');
   const { promise: result, resolve, reject } = Promise.withResolvers<Record<string, unknown>>();
   state.pending.set(id, { resolve, reject });
   try { child.stdin.write(JSON.stringify(request) + '\n'); } catch (error) { state.pending.delete(id); reject(error instanceof Error ? error : new Error('Pine worker stdin failed')); }
