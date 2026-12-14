@@ -15,3 +15,4 @@ services:
       - FXCHARTS_OANDA_ENV=${FXCHARTS_OANDA_ENV:-practice}
     volumes:
       - /home/gwong/pybot/backtest_data:/data/backtest_data:ro
+      - /opt/fxcharts/src/data:/app/data
