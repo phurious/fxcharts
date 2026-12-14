@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Check, ChevronDown, Plus } from 'lucide-react';
+import { Check, ChevronDown, Plus, Star } from 'lucide-react';
 import { chartTime, marketTimestamp } from '@/lib/chart-time';
 import type { Candle, Workspace } from '@/lib/types';
 import { Modal } from './modal';
@@ -10,8 +10,8 @@ import { intervalDescription, intervalMinutes, isInterval, isSecondsInterval } f
 import type { Interval } from '@/lib/types';
 import { ChartStyleIcon } from './chart-style-icons';
 
-export function ToolbarChoice({ label, value, choices, onChange, className, icon, disabled = false, actionMenu = false, onCustomInterval, secondsProvider = false, tickCharts = false }: {
-  label: string; value: string; choices: { value: string; label: string; group?: string; disabled?: boolean; reason?: string }[]; onChange: (value: string) => void; className: string; icon?: ReactNode; disabled?: boolean; actionMenu?: boolean; onCustomInterval?: () => void; secondsProvider?: boolean; tickCharts?: boolean;
+export function ToolbarChoice({ label, value, choices, onChange, className, icon, disabled = false, actionMenu = false, onCustomInterval, secondsProvider = false, tickCharts = false, favoriteIntervals = [], onToggleFavoriteInterval }: {
+  label: string; value: string; choices: { value: string; label: string; group?: string; disabled?: boolean; reason?: string }[]; onChange: (value: string) => void; className: string; icon?: ReactNode; disabled?: boolean; actionMenu?: boolean; onCustomInterval?: () => void; secondsProvider?: boolean; tickCharts?: boolean; favoriteIntervals?: string[]; onToggleFavoriteInterval?: (interval: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const hasSecondsChoices = choices.some(c => isSecondsInterval(c.value));
@@ -51,7 +51,7 @@ export function ToolbarChoice({ label, value, choices, onChange, className, icon
     return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape); };
   }, [open]);
   return <div ref={root} className={`${className} toolbar-choice`}>
-    <button ref={trigger} className="toolbar-choice-trigger" disabled={disabled} aria-label={`Choose ${label.toLowerCase()}`} aria-haspopup="menu" aria-expanded={open} title={label} onClick={() => setOpen(value => !value)}>{icon ?? choices.find(choice => choice.value === value)?.label}{className.includes('field-choice') && <ChevronDown size={16} />}</button>
+      <button ref={trigger} className="toolbar-choice-trigger" disabled={disabled} aria-label={`Choose ${label.toLowerCase()}`} aria-haspopup="menu" aria-expanded={open} title={label} onClick={() => setOpen(value => !value)}>{icon ?? (timeframe && favoriteIntervals.includes(value) ? '★ ' : '') + choices.find(choice => choice.value === value)?.label}{className.includes('field-choice') && <ChevronDown size={16} />}</button>
     {!actionMenu && <select className="toolbar-choice-native" aria-label={label} value={value} disabled={disabled} tabIndex={-1} onChange={event => { const selected = choices.find(choice => choice.value === event.target.value); if (!selected?.disabled) onChange(event.target.value); setOpen(false); }}>{choices.filter(choice => !(chartType && choice.group === 'ticks' && !tickCharts && choice.value !== value)).map(choice => <option key={choice.value} value={choice.value} disabled={disabled || choice.disabled}>{choice.label}</option>)}</select>}
     {open && <div ref={menu} popover="manual" className={`toolbar-choice-menu ${chartType ? 'chart-type-menu' : ''} ${timeframe ? 'timeframe-menu' : ''}`} role="menu" aria-label={`${label} options`} onKeyDown={event => {
       const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
@@ -64,18 +64,22 @@ export function ToolbarChoice({ label, value, choices, onChange, className, icon
       const hidden = chartType && choice.group === 'ticks' && !tickCharts && choice.value !== value;
       if (hidden) return null;
       const intervalGroup = (key: string) => isSecondsInterval(key) ? 'Seconds' : intervalMinutes(key) >= 1440 ? 'Days' : intervalMinutes(key) >= 60 && intervalMinutes(key) % 60 === 0 ? 'Hours' : 'Minutes';
-      const group = timeframe ? intervalGroup(choice.value) : '';
-      const previousGroup = timeframe && index > 0 ? intervalGroup(choices[index - 1].value) : '';
+      const favorite = timeframe && favoriteIntervals.includes(choice.value);
+      const group = timeframe ? (favorite ? 'Favorites' : intervalGroup(choice.value)) : '';
+      const previousGroup = timeframe && index > 0 ? (favoriteIntervals.includes(choices[index - 1].value) ? 'Favorites' : intervalGroup(choices[index - 1].value)) : '';
       const isGroupCollapsed = group === 'Seconds' && hasSecondsChoices ? collapsed.includes('Seconds-live') : collapsed.includes(group);
       const toggleKey = group === 'Seconds' && hasSecondsChoices ? 'Seconds-live' : group;
       return <div key={choice.value}>
         {chartType && index > 0 && choice.group !== choices[index - 1].group && <div className="chart-type-divider" />}
         {group && group !== previousGroup && <button className="toolbar-menu-group" role="menuitem" aria-expanded={!isGroupCollapsed} onClick={() => setCollapsed(current => current.includes(toggleKey) ? current.filter(item => item !== toggleKey) : [...current, toggleKey])}><span>{group}</span><ChevronDown size={14} style={{ transform: isGroupCollapsed ? undefined : 'rotate(180deg)' }} /></button>}
-        {(!timeframe || !isGroupCollapsed) && <button role={actionMenu ? 'menuitem' : 'menuitemradio'} disabled={choiceDisabled} title={choice.reason} aria-description={choice.reason} aria-label={choice.label} aria-checked={actionMenu ? undefined : choice.value === value} onClick={() => { onChange(choice.value); setOpen(false); trigger.current?.focus(); }}>
-          {chartType && <ChartStyleIcon type={choice.value} />}
-          <span>{timeframe && isInterval(choice.value) ? intervalDescription(choice.value) : choice.label}</span>
-          {!actionMenu && !chartType && !timeframe && choice.value === value && <Check className="menu-selection-check" size={16} aria-hidden="true" />}
-        </button>}
+        {(!timeframe || !isGroupCollapsed) && <div className={`timeframe-row ${favorite ? 'favorite' : ''}`}>
+          <button className="timeframe-option" role={actionMenu ? 'menuitem' : 'menuitemradio'} disabled={choiceDisabled} title={choice.reason} aria-description={choice.reason} aria-label={choice.label} aria-checked={actionMenu ? undefined : choice.value === value} onClick={() => { onChange(choice.value); setOpen(false); trigger.current?.focus(); }}>
+            {chartType && <ChartStyleIcon type={choice.value} />}
+            <span>{timeframe && isInterval(choice.value) ? intervalDescription(choice.value) : choice.label}</span>
+            {!actionMenu && !chartType && !timeframe && choice.value === value && <Check className="menu-selection-check" size={16} aria-hidden="true" />}
+          </button>
+          {timeframe && onToggleFavoriteInterval && <button className="timeframe-favorite" role="menuitem" aria-label={(favorite ? 'Remove ' : 'Add ') + choice.label + (favorite ? ' from' : ' to') + ' favorites'} aria-pressed={favorite} title={favorite ? 'Remove from favorites' : 'Add to favorites'} onClick={() => onToggleFavoriteInterval(choice.value)}><Star size={14} aria-hidden="true" /></button>}
+        </div>}
       </div>;
     })}</div>}
   </div>;

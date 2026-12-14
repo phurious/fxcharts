@@ -359,6 +359,30 @@ export function WorkspaceApp({
       /* Use standard intervals when storage is unavailable. */
     }
   }, []);
+  const [favoriteIntervals, setFavoriteIntervals] = useState<Interval[]>([]);
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(
+        localStorage.getItem("firstchartview-favorite-intervals-v1") ?? "[]",
+      );
+      if (Array.isArray(saved))
+        setFavoriteIntervals([...new Set(saved.filter(isInterval))].slice(0, 30));
+    } catch {
+      /* Show standard intervals when storage is unavailable. */
+    }
+  }, []);
+  function toggleFavoriteInterval(interval: Interval) {
+    const next = favoriteIntervals.includes(interval)
+      ? favoriteIntervals.filter(value => value !== interval)
+      : [...favoriteIntervals, interval];
+    if (next.length > 30) throw new Error('Maximum 30 favorite intervals.');
+    setFavoriteIntervals(next);
+    try {
+      localStorage.setItem("firstchartview-favorite-intervals-v1", JSON.stringify(next));
+    } catch {
+      /* The favorite only survives this session without browser storage. */
+    }
+  }
   const [tool, setTool] = useState<Tool>("cursor");
   const [selected, setSelected] = useState<string | null>(null);
   const [helpTool, setHelpTool] = useState<DrawingType>("trend");
@@ -1616,7 +1640,7 @@ export function WorkspaceApp({
           disabled={!hydrated}
           label="Chart timeframe"
           value={w.interval}
-          choices={intervalChoices(w.interval, customIntervals, providerId).map(
+          choices={intervalChoices(w.interval, customIntervals, favoriteIntervals, providerId).map(
             (choice) => ({
               ...choice,
               disabled: !availableInterval(choice.value),
@@ -1630,6 +1654,8 @@ export function WorkspaceApp({
             }),
           )}
           onCustomInterval={() => setDialog("custom-interval")}
+          favoriteIntervals={favoriteIntervals}
+          onToggleFavoriteInterval={(interval) => toggleFavoriteInterval(interval as Interval)}
           onChange={(value) =>
             patch({ interval: value as Workspace["interval"] })
           }
@@ -1960,7 +1986,7 @@ export function WorkspaceApp({
                 setReplaySelecting(false);
                 setDialog("replay-date");
               }}
-              allowedIntervals={intervalChoices(w.interval, customIntervals, providerId)
+              allowedIntervals={intervalChoices(w.interval, customIntervals, favoriteIntervals, providerId)
                 .filter((choice) =>
                   availableInterval(choice.value),
                 )

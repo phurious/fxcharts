@@ -87,12 +87,13 @@ const SECONDS_FRAMES: Record<string, Interval[]> = {
   oanda: ['5S', '10S', '15S', '30S'],
 };
 
-export function intervalChoices(selected: Interval, custom: Interval[] = [], provider?: string) {
+export function intervalChoices(selected: Interval, custom: Interval[] = [], favorites: Interval[] = [], provider?: string) {
   const seconds = provider ? SECONDS_FRAMES[provider] : undefined;
   const group = (value: Interval) => isSecondsInterval(value) ? -1 : intervalMinutes(value) >= 1440 ? 2 : intervalMinutes(value) % 60 === 0 ? 1 : 0;
+  const favorite = (value: Interval) => favorites.includes(value) ? 0 : 1;
   const all = [...new Set([...(seconds ?? []), ...INTERVALS.map(item => item.value), ...custom.filter(isInterval), selected])];
   return all
-    .sort((a, b) => group(a) - group(b) || intervalSeconds(a) - intervalSeconds(b))
+    .sort((a, b) => favorite(a) - favorite(b) || group(a) - group(b) || intervalSeconds(a) - intervalSeconds(b))
     .map(value => ({ value, label: intervalLabel(value) }));
 }
 

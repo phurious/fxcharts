@@ -159,5 +159,11 @@
 .toolbar-choice-menu.timeframe-menu .toolbar-menu-group{height:38px;padding:10px 8px;font-size:11px;letter-spacing:.6px;text-transform:uppercase;color:var(--muted);border-radius:0}
 .toolbar-choice-menu.timeframe-menu .toolbar-menu-group svg{width:14px;height:14px;flex-shrink:0}
 .toolbar-choice-menu.timeframe-menu>div:has(.toolbar-menu-group){margin-top:0;border-top:1px solid #e7e7e7}
+.toolbar-choice-menu.timeframe-menu .timeframe-row{display:flex;align-items:stretch}
+.toolbar-choice-menu.timeframe-menu .timeframe-row .timeframe-option{flex:1;min-width:0}
+.toolbar-choice-menu.timeframe-menu .timeframe-favorite{width:30px;min-height:32px;display:flex;align-items:center;justify-content:center;padding:0;color:var(--muted);background:transparent;border:0;border-radius:6px;cursor:pointer;opacity:.45;flex-shrink:0}
+.toolbar-choice-menu.timeframe-menu .timeframe-favorite:hover{opacity:1;background:var(--hover)}
+.toolbar-choice-menu.timeframe-menu .timeframe-row.favorite .timeframe-favorite{color:#f7b500;opacity:1}
+.toolbar-choice-menu.timeframe-menu .timeframe-row.favorite .timeframe-favorite svg{fill:#f7b500}
 .timeframe-unavailable{padding:8px;font-size:11px;line-height:16px;color:var(--muted)}
 .chart-derived-note{font-size:10px;padding:2px 5px;color:#616674;background:var(--hover);white-space:nowrap}

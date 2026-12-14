@@ -319,7 +319,7 @@ describe('Unbounded Pine indicator candles (>5000 bars), removable Volume, secon
     expect(intervalDescription('15S')).toBe('15 seconds');
     expect(intervalDescription('15')).toBe('15 minutes');
 
-    const btChoices = intervalChoices('15', [], 'backtest').map(c => c.value);
+    const btChoices = intervalChoices('15', [], [], 'backtest').map(c => c.value);
     expect(btChoices).toContain('1S');
     expect(btChoices).toContain('15S');
     expect(btChoices).toContain('1');
