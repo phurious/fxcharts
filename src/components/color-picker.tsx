@@ -451,7 +451,7 @@ export function ColorPickerPopover({ value, slots = {}, lineTypeOptions = PICKER
   const isFavorite = favoritesList.includes(normalizedColor.toLowerCase());
   const rgb = hexToRgb(normalizedColor);
 
-  return <div ref={popoverRef} popover="manual" className="color-picker" data-testid="color-picker-popover" role="dialog" aria-label="Color picker" aria-labelledby={titleId} onMouseDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}>
+  return <div ref={popoverRef} popover="manual" className="color-picker" data-testid="color-picker-popover" role="dialog" aria-label="Color picker" aria-labelledby={titleId} onPointerDown={event => event.stopPropagation()} onMouseDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}>
     <span id={titleId} className="sr-only">Color picker</span>
     <div className="color-picker-sv" data-testid="color-picker-sv" style={{ background: `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, ${hueColor})` }} onMouseDown={startDrag('sv')}>
       <span className="color-picker-sv-cursor" style={{ left: `${hsv.s * 100}%`, top: `${(1 - hsv.v) * 100}%`, background: normalizedColor }} />

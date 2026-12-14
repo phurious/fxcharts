@@ -66,6 +66,7 @@ type Props = {
   paneHeights?: Record<string, number>;
   activePaneOwnerKeys?: string[];
   onPaneHeightsChange?: (heights: Record<string, number>) => void;
+  onSubpaneHostsChange?: (hosts: Record<string, HTMLElement>) => void;
   dataWindowActive?: boolean;
   dataWindowSticky?: boolean;
   onDataWindowChange?: (state: { active: boolean; sticky: boolean; point?: { x: number; y: number } }) => void;
@@ -224,7 +225,15 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
       const visible = api.timeScale().getVisibleLogicalRange();
       if (container.current.parentElement && visible) { container.current.parentElement.dataset.visibleFrom = String(visible.from); container.current.parentElement.dataset.visibleTo = String(visible.to); container.current.parentElement.dataset.plotWidth = String(api.timeScale().width()); }
       const paneHeight = api.panes()[0]?.getHeight() ?? container.current.clientHeight;
-       const top = latest.current.referenceGold && !latest.current.vhatkarTradeZones ? 0 : Math.min(.48, Math.max(.10, ((latest.current.reservedTopSpace ?? 0) + 10) / Math.max(1, paneHeight)));
+      const paneRoot = container.current.closest<HTMLElement>('.chart-pane');
+      if (paneRoot && paneHeight > 0) {
+        const nextPane0 = `${Math.round(paneHeight)}px`;
+        if (paneRoot.style.getPropertyValue('--pane0-height') !== nextPane0) {
+          paneRoot.style.setProperty('--pane0-height', nextPane0);
+        }
+      }
+      const cappedHeaderSpace = Math.min(latest.current.reservedTopSpace ?? 0, 104);
+      const top = latest.current.referenceGold && !latest.current.vhatkarTradeZones ? 0 : Math.min(.24, Math.max(.10, (cappedHeaderSpace + 10) / Math.max(1, paneHeight)));
       if (margin.current !== top) { margin.current = top; api.priceScale('right').applyOptions({ scaleMargins: { top, bottom: latest.current.referenceGold ? 0 : .08 } }); }
       const volume = entries.current.find(e => e.kind === 'volume')?.series;
       const last = latest.current.candles.at(-1);
@@ -716,12 +725,12 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
     if (allPanes.length > 1 && paneKeys.length === allPanes.length - 1) {
       const containerH = container.current.clientHeight || 600;
       const availH = Math.max(200, containerH - 26 - paneKeys.length);
-      const defaultSubH = Math.round(Math.max(115, Math.min(155, availH * 0.2)));
+      const defaultSubH = Math.round(Math.max(96, Math.min(140, availH * 0.17)));
       const rawSubHeights = paneKeys.map(key => {
         const saved = paneHeightsRef.current.get(key) ?? props.paneHeights?.[key];
         return saved && Number.isFinite(saved) && saved >= 36 ? saved : defaultSubH;
       });
-      const minMainH = Math.max(145, Math.round(availH * 0.26));
+      const minMainH = Math.max(185, Math.round(availH * 0.36));
       const sumSub = rawSubHeights.reduce((a, b) => a + b, 0);
       const factor = sumSub > availH - minMainH && sumSub > 0 ? Math.max(0.2, (availH - minMainH) / sumSub) : 1;
       const finalSubHeights = rawSubHeights.map(h => Math.max(36, Math.round(h * factor)));
@@ -733,9 +742,9 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
       }
       api.applyOptions({});
     }
-    const snapshotLivePaneHeights = (emitChange: boolean) => {
+    const snapshotLivePaneHeights = (emitChange: boolean): boolean => {
       const livePanes = api.panes();
-      if (livePanes.length <= 1 || !container.current || container.current.clientHeight < 120) return;
+      if (livePanes.length <= 1 || !container.current || container.current.clientHeight < 120) return false;
       let changed = false;
       for (let i = 0; i < paneKeys.length && i + 1 < livePanes.length; i++) {
         const h = Math.round(livePanes[i + 1].getHeight());
@@ -750,7 +759,63 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
       if (emitChange && changed && latest.current.onPaneHeightsChange) {
         latest.current.onPaneHeightsChange(Object.fromEntries(paneHeightsRef.current));
       }
+      return changed;
     };
+    const subpaneHosts: Record<string, HTMLElement> = {};
+    let emittedHosts: Record<string, HTMLElement> = {};
+    const resolvePlotCell = (row: HTMLElement | null): HTMLElement | null => {
+      if (!row || !row.children.length) return null;
+      const cells = [...row.children] as HTMLElement[];
+      let widest = cells[0];
+      for (let c = 1; c < cells.length; c++) {
+        if (cells[c].offsetWidth > widest.offsetWidth) widest = cells[c];
+      }
+      if (widest.offsetWidth > 0) return widest;
+      return cells.length >= 3 ? cells[1] : cells[0];
+    };
+    const syncSubpaneHosts = (): boolean => {
+      const livePanes = api.panes();
+      const p0H = Math.round(livePanes[0]?.getHeight() ?? container.current?.clientHeight ?? 0);
+      const paneRoot = container.current?.closest<HTMLElement>('.chart-pane');
+      if (paneRoot && p0H > 0 && paneRoot.style.getPropertyValue('--pane0-height') !== `${p0H}px`) {
+        paneRoot.style.setProperty('--pane0-height', `${p0H}px`);
+      }
+      let allReady = true;
+      for (let i = 0; i < paneKeys.length; i++) {
+        if (i + 1 >= livePanes.length) { allReady = false; continue; }
+        const key = paneKeys[i];
+        const paneCell = resolvePlotCell(livePanes[i + 1].getHTMLElement());
+        if (!paneCell) { allReady = false; continue; }
+        if (!paneCell.style.position) paneCell.style.position = 'relative';
+        let host = subpaneHosts[key];
+        if (!host) {
+          host = document.createElement('div');
+          host.className = 'lg-pane-strip-host';
+          host.dataset.paneOwner = key;
+          subpaneHosts[key] = host;
+        }
+        if (host.parentElement !== paneCell) paneCell.appendChild(host);
+      }
+      const nextKeys = Object.keys(subpaneHosts);
+      const prevKeys = Object.keys(emittedHosts);
+      if (nextKeys.length !== prevKeys.length || nextKeys.some(k => emittedHosts[k] !== subpaneHosts[k] || !subpaneHosts[k].isConnected)) {
+        emittedHosts = { ...subpaneHosts };
+        latest.current.onSubpaneHostsChange?.(emittedHosts);
+      }
+      return allReady;
+    };
+    let subpaneRaf = 0;
+    const burstSyncSubpaneHosts = (framesLeft: number) => {
+      const ready = syncSubpaneHosts();
+      if (framesLeft <= 0 || (ready && framesLeft < 6)) return;
+      subpaneRaf = requestAnimationFrame(() => {
+        subpaneRaf = 0;
+        burstSyncSubpaneHosts(framesLeft - 1);
+      });
+    };
+    burstSyncSubpaneHosts(8);
+    const isOverlayControlEvent = (event: Event) =>
+      event.target instanceof Element && Boolean(event.target.closest('.lg-pane-strip-host, .color-picker'));
     const onClick = (event: { point?: { x: number; y: number }; paneIndex?: number }) => {
       const p = latest.current;
       if (p.replaySelecting) {
@@ -795,9 +860,9 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
       p.onCrosshairTime?.(candle?.sourceEndTime ?? candle?.sourceTime ?? candle?.time ?? null);
     };
     api.subscribeCrosshairMove(onMove);
-    const markHistoryInteraction = (event: Event) => { if (event instanceof PointerEvent && (event.type === 'pointermove' ? !(event.buttons & 1) : event.button !== 0)) return; if (latest.current.tool === 'cursor') historyInteractionUntil.current = Date.now() + 3000; };
+    const markHistoryInteraction = (event: Event) => { if (isOverlayControlEvent(event)) return; if (event instanceof PointerEvent && (event.type === 'pointermove' ? !(event.buttons & 1) : event.button !== 0)) return; if (latest.current.tool === 'cursor') historyInteractionUntil.current = Date.now() + 3000; };
     api.timeScale().subscribeVisibleLogicalRangeChange(range => { redraw(); requestHistory(range); });
-    const observer = new ResizeObserver(redraw);
+    const observer = new ResizeObserver(() => { syncSubpaneHosts(); redraw(); });
     observer.observe(container.current);
     const element = container.current;
     let pointerStart: { x: number; y: number } | null = null;
@@ -813,6 +878,7 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
       return points;
     };
     const onPointerDown = (event: PointerEvent) => {
+      if (isOverlayControlEvent(event)) return;
       if (event.button === 0 && event.isPrimary) {
         pointerStart = { x: event.clientX, y: event.clientY };
         if (latest.current.tool === 'cursor' && !latest.current.replaySelecting && latest.current.valuesOnLongPress !== false && !dataWindowStateRef.current.active && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) {
@@ -884,6 +950,7 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
     };
     const onPointerUp = (event: PointerEvent) => {
       if (pressTimer.current) { clearTimeout(pressTimer.current); pressTimer.current = null; }
+      if (isOverlayControlEvent(event)) { pointerStart = null; return; }
       const start = pointerStart; pointerStart = null;
       if (placement.current) {
         const intent = placement.current; placement.current = null;
@@ -930,7 +997,7 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
       onClick({ point: { x, y }, paneIndex: 0 });
     };
     const onMouseDownCapture = (event: MouseEvent) => {
-      if (event.button !== 1) return;
+      if (event.button !== 1 || isOverlayControlEvent(event)) return;
       event.preventDefault();
       event.stopPropagation();
       if (pressTimer.current) { clearTimeout(pressTimer.current); pressTimer.current = null; }
@@ -949,7 +1016,7 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
       if (event.button === 1) event.preventDefault();
     };
     const onWindowPointerUp = (event: PointerEvent) => {
-      snapshotLivePaneHeights(true);
+      if (snapshotLivePaneHeights(true)) redraw();
       if (event.button === 0) {
         if (pressTimer.current) { clearTimeout(pressTimer.current); pressTimer.current = null; }
         if (dataWindowStateRef.current.active && !dataWindowStateRef.current.sticky) {
@@ -977,6 +1044,8 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
     applyStrategyMarkers();
     if (preservedView.current?.context === viewContext && preservedView.current.range) api.timeScale().setVisibleLogicalRange(preservedView.current.range);
     return () => {
+      if (subpaneRaf) cancelAnimationFrame(subpaneRaf);
+      for (const host of Object.values(subpaneHosts)) host.remove();
       snapshotLivePaneHeights(false);
       observer.disconnect();
       if (pressTimer.current) clearTimeout(pressTimer.current);

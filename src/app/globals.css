@@ -3378,26 +3378,7 @@ section.symbol-details.tv-symbol-details p.tv-market-open.closed {
   color: #5b9cf6;
 }
 .volume-legend {
-  display: flex;
-  align-items: center;
-  gap: 5px;
   min-height: 22px;
-}
-.volume-legend > button {
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  color: #787b83;
-  border-radius: 3px;
-  background: transparent;
-  border: none;
-  cursor: pointer;
-}
-.volume-legend > button:hover:not(:disabled) {
-  background: var(--hover);
-  color: var(--text);
 }
 .tv-volume-section {
   margin-top: 16px;

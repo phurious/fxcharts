@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { marketExpired } from '@/lib/markets';
 import { intervalMinutes, intervalLabel, intervalChoices, intervalEnd, isSecondsInterval } from '@/lib/timeframes';
 import { Activity, ChevronDown, Code, Eye, EyeOff, Maximize, PanelRightClose, PanelRightOpen, Settings, X } from 'lucide-react';
@@ -87,6 +88,7 @@ export function ChartPane(props: Props) {
   const [customStyleOpen, setCustomStyleOpen] = useState<string | null>(null);
   const [technicalStyleOpen, setTechnicalStyleOpen] = useState<TechnicalIndicator | null>(null);
   const [styleSettingsOpen, setStyleSettingsOpen] = useState(false);
+  const [subpaneHosts, setSubpaneHosts] = useState<Record<string, HTMLElement>>({});
   const technicalSettings = resolveIndicatorSettings(config.indicatorSettings);
   const indicatorStyles = config.indicatorStyles;
   const styleChipColor = (indicator: TechnicalIndicator) => indicatorStyles?.[indicator]?.color ?? INDICATOR_INFO[indicator].color ?? DEFAULT_INDICATOR_COLOR;
@@ -183,6 +185,20 @@ export function ChartPane(props: Props) {
     props.onPatch(config.id, { paneHeights });
   }, [config.id, props.onPatch]);
 
+  const handleSubpaneHostsChange = useCallback((next: Record<string, HTMLElement>) => {
+    setSubpaneHosts(prev => {
+      const prevKeys = Object.keys(prev);
+      const nextKeys = Object.keys(next);
+      if (prevKeys.length === nextKeys.length && nextKeys.every(k => prev[k] === next[k])) return prev;
+      return next;
+    });
+  }, []);
+
+  const resolveSubpaneHost = (ownerKey: string): HTMLElement | undefined => {
+    const el = subpaneHosts[ownerKey];
+    return el && el.isConnected ? el : undefined;
+  };
+
   const handleDataWindowChange = useCallback((next: { active: boolean; sticky: boolean; point?: { x: number; y: number } }) => {
     setDataWindow(prev => ({ active: next.active, sticky: next.sticky, point: next.point ?? prev.point }));
   }, []);
@@ -227,24 +243,32 @@ export function ChartPane(props: Props) {
 
       {compact && <div className="pane-crosshair-readout"><span>{active ? 'Selected chart' : `Chart ${index + 1}`}</span>{hover && <time data-testid="crosshair-readout" dateTime={new Date((hover.sourceTime ?? hover.time) * 1000).toISOString()}>{new Date(hover.time * 1000).toLocaleString('en-GB', { timeZone: 'UTC', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })} UTC</time>}</div>}
 
+      <div className="indicator-legends-row">
       <div className={'indicator-legends-stack' + (indicatorsFolded ? ' lg-folded' : '')} data-testid="indicator-legends-stack">
-        {config.showVolume && (
-          <div className={`lg-chip volume-legend ${props.indicatorsHidden ? 'lg-chip--hidden indicator-hidden' : ''}`} data-testid="volume-legend">
-            <span className="lg-chip-label"><span className="lg-chip-name">{referenceTetherGold ? 'Vol · Ticks' : 'Vol'}</span></span>
-            {props.indicatorsHidden && <EyeOff size={13} />}
-            <span className="lg-chip-controls">
-              <button aria-label="Toggle Volume pane mode" title={config.volumeOverlay === false ? 'Overlay Volume on price chart' : 'Show Volume in separate pane'} disabled={props.indicatorsLocked} onClick={() => props.onPatch(config.id, { volumeOverlay: config.volumeOverlay === false })}><Settings size={13} /></button>
-              <button className="lg-chip-remove" aria-label="Remove Volume indicator" title="Remove Volume" disabled={props.indicatorsLocked} onClick={() => props.onPatch(config.id, { showVolume: false })}><X size={13} /></button>
-            </span>
-          </div>
-        )}
+        {config.showVolume && (() => {
+          const volumeChip = (
+            <div className={`lg-chip volume-legend ${props.indicatorsHidden ? 'lg-chip--hidden indicator-hidden' : ''}`} data-testid="volume-legend">
+              <span className="lg-chip-label"><span className="lg-chip-name">{referenceTetherGold ? 'Vol · Ticks' : 'Vol'}</span></span>
+              {props.indicatorsHidden && <EyeOff size={13} />}
+              <span className="lg-chip-controls">
+                <button aria-label="Toggle Volume pane mode" title={config.volumeOverlay === false ? 'Overlay Volume on price chart' : 'Show Volume in separate pane'} disabled={props.indicatorsLocked} onClick={() => props.onPatch(config.id, { volumeOverlay: config.volumeOverlay === false })}><Settings size={13} /></button>
+                <button className="lg-chip-remove" aria-label="Remove Volume indicator" title="Remove Volume" disabled={props.indicatorsLocked} onClick={() => props.onPatch(config.id, { showVolume: false })}><X size={13} /></button>
+              </span>
+            </div>
+          );
+          const volumeHost = config.volumeOverlay === false ? resolveSubpaneHost('volume') : undefined;
+          return volumeHost
+            ? createPortal(<div className={'lg-pane-strip' + (indicatorsFolded ? ' lg-folded' : '')} data-testid="subpane-legend-strip">{volumeChip}</div>, volumeHost)
+            : volumeChip;
+        })()}
 
         <div className="technical-indicator-legends">
           {techIndicators.map(indicator => {
             const formatted = formatTechnicalIndicatorTitle(indicator, technicalSettings);
             const currentStyle = indicatorStyles?.[indicator];
             const dotColor = styleChipColor(indicator);
-            return (
+            const subpaneHost = (indicator === 'RSI' || indicator === 'MACD') ? resolveSubpaneHost('tech:' + indicator) : undefined;
+            const chip = (
               <div key={indicator} className={`lg-chip technical-indicator-legend ${props.indicatorsHidden ? 'lg-chip--hidden indicator-hidden' : ''}`}>
                 <ColorChipDot
                   ariaLabel={`Pick ${indicator} legend chip color`}
@@ -268,7 +292,7 @@ export function ChartPane(props: Props) {
                   }}
                 />
                 <button type="button" className="lg-chip-label" disabled={props.indicatorsLocked} title="Click to edit indicator settings" onClick={() => setTechnicalStyleOpen(indicator)}>
-                  <span className="lg-chip-name" style={{ color: props.indicatorsHidden ? undefined : dotColor }}>{formatted.name}</span>
+                  <span className="lg-chip-name">{formatted.name}</span>
                   {formatted.lengths && <span className="lg-chip-sets">{formatted.lengths}</span>}
                 </button>
                 {props.indicatorsHidden && <EyeOff size={13} />}
@@ -278,6 +302,9 @@ export function ChartPane(props: Props) {
                 </span>
               </div>
             );
+            return subpaneHost
+              ? createPortal(<div key={indicator} className={'lg-pane-strip' + (indicatorsFolded ? ' lg-folded' : '')} data-testid="subpane-legend-strip">{chip}</div>, subpaneHost)
+              : chip;
           })}
         </div>
 
@@ -288,7 +315,8 @@ export function ChartPane(props: Props) {
             const resolvedChipColor = chipColor(instance) ?? state?.result?.plots.find(plot => plot.color)?.color?.slice(0, 7);
             const styleable = (state?.result?.plots ?? []).filter(p => !['fill', 'background', 'barcolor'].includes(p.style));
             const singlePlot = styleable.length === 1 ? styleable[0] : null;
-            return (
+            const subpaneHost = state?.result && !state.result.overlay ? resolveSubpaneHost('script:' + instance.id) : undefined;
+            const chip = (
               <div
                 key={instance.id}
                 className={`lg-chip customScript-indicator-legend ${instance.hidden || props.indicatorsHidden ? 'lg-chip--hidden' : ''}`}
@@ -354,6 +382,9 @@ export function ChartPane(props: Props) {
                 </span>
               </div>
             );
+            return subpaneHost
+              ? createPortal(<div key={instance.id} className={'lg-pane-strip' + (indicatorsFolded ? ' lg-folded' : '')} data-testid="subpane-legend-strip">{chip}</div>, subpaneHost)
+              : chip;
           })}
         </div>
 
@@ -386,24 +417,25 @@ export function ChartPane(props: Props) {
           </div>
         )}
 
-        {totalIndicatorCount > 0 && (
-          <button
-            type="button"
-            className="lg-fold-btn"
-            data-testid="fold-indicators-btn"
-            aria-label={indicatorsFolded ? 'Expand all indicators' : 'Fold all indicators'}
-            aria-pressed={indicatorsFolded}
-            title={indicatorsFolded ? `${totalIndicatorCount} indicator${totalIndicatorCount === 1 ? '' : 's'} hidden — click to unfold` : 'Fold all indicator chips'}
-            onClick={() => props.onPatch(config.id, { indicatorsFolded: !indicatorsFolded })}
-          >
-            <span className="lg-fold-icon">
-              <svg className="lg-fold-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d={indicatorsFolded ? 'M6 9 L12 15 L18 9' : 'M6 15 L12 9 L18 15'} />
-              </svg>
-            </span>
-            {indicatorsFolded && <span className="lg-fold-count">{totalIndicatorCount}</span>}
-          </button>
-        )}
+      </div>
+      {totalIndicatorCount > 0 && (
+        <button
+          type="button"
+          className="lg-fold-btn"
+          data-testid="fold-indicators-btn"
+          aria-label={indicatorsFolded ? 'Expand all indicators' : 'Fold all indicators'}
+          aria-pressed={indicatorsFolded}
+          title={indicatorsFolded ? `${totalIndicatorCount} indicator${totalIndicatorCount === 1 ? '' : 's'} hidden — click to unfold` : 'Fold all indicator chips'}
+          onClick={() => props.onPatch(config.id, { indicatorsFolded: !indicatorsFolded })}
+        >
+          <span className="lg-fold-icon">
+            <svg className="lg-fold-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d={indicatorsFolded ? 'M6 9 L12 15 L18 9' : 'M6 15 L12 9 L18 15'} />
+            </svg>
+          </span>
+          {indicatorsFolded && <span className="lg-fold-count">{totalIndicatorCount}</span>}
+        </button>
+      )}
       </div>
 
       {referenceGold && !compact && !props.indicatorsHidden && <div className="reference-script-legends" title="Inactive screenshot reference label; this other custom script is not computed."><span>Consecutive Candle Levels — Lines Only 1 2 <EyeOff size={15} /></span></div>}
@@ -436,6 +468,7 @@ export function ChartPane(props: Props) {
         paneHeights={config.paneHeights}
         activePaneOwnerKeys={activePaneOwnerKeys}
         onPaneHeightsChange={handlePaneHeightsChange}
+        onSubpaneHostsChange={handleSubpaneHostsChange}
         dataWindowActive={dataWindow.active}
         dataWindowSticky={dataWindow.sticky}
         onDataWindowChange={handleDataWindowChange}

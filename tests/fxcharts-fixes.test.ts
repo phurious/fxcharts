@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { randomId } from '../src/lib/uuid';
 import { adapterCatalogs, groupMarketResults, searchLocalCatalog } from '../src/lib/symbol-catalog';
@@ -531,5 +533,23 @@ describe('Unbounded Pine indicator candles (>5000 bars), removable Volume, secon
       headers: { Host: '192.168.2.23:8086', Origin: 'http://192.168.2.23:8086' },
     }));
     expect(delRes.status).toBe(200);
+  });
+
+  it('enforces vertical 1-per-line indicator legend stacks and subpane strips without legacy button-crush rules', () => {
+    const pickerCss = fs.readFileSync(path.resolve(process.cwd(), 'src/app/color-picker.css'), 'utf8');
+    const refCss = fs.readFileSync(path.resolve(process.cwd(), 'src/app/reference-match.css'), 'utf8');
+    const globalsCss = fs.readFileSync(path.resolve(process.cwd(), 'src/app/globals.css'), 'utf8');
+
+    const chartTsx = fs.readFileSync(path.resolve(process.cwd(), 'src/components/chart.tsx'), 'utf8');
+    expect(pickerCss).toMatch(/\.indicator-legends-row\s*\{[^}]*flex-direction:\s*column\s*!important[^}]*flex:\s*0\s+0\s+100%\s*!important/s);
+    expect(pickerCss).toMatch(/\.indicator-legends-stack\s*\{[^}]*flex-direction:\s*column\s*!important/s);
+    expect(pickerCss).toMatch(/\.grid-single\s+\.indicator-legends-stack\s*\{[^}]*--pane0-height/s);
+    expect(pickerCss).toMatch(/\.technical-indicator-legends,\s*\.customScript-indicator-legends,\s*\.customScript-strategy-legends,\s*\.lg-pane-strip,\s*\.lg-pane-strip-host\s*\{[^}]*flex-direction:\s*column\s*!important/s);
+    expect(pickerCss).toMatch(/\.lg-pane-strip-host\s*\{[^}]*position:\s*absolute/s);
+    expect(chartTsx).toContain('resolvePlotCell');
+    expect(chartTsx).not.toContain('row.children[1] ??');
+    expect(refCss).not.toContain('.technical-indicator-legend > button');
+    expect(refCss).not.toContain('.vhatkar-legend>button');
+    expect(globalsCss).not.toContain('.volume-legend > button');
   });
 });

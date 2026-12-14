@@ -365,49 +365,126 @@
   pointer-events: none;
 }
 
-/* Legend chip color dot + hover-gated indicator controls + fold-all button
-   (ported from Charts.Web .lg-chip / .lg-fold-btn). */
+/* Legend chip color dot + strictly vertical 1-per-line indicator stacks +
+   per-subpane oscillator strips + fold-all button (ported 1:1 from Charts.Web
+   .lg-instances / .lg-pane-strip / .lg-chip / .lg-fold-btn). */
+.lg-chip > button.indicator-chip-dot,
 .indicator-chip-dot {
-  width: 13px;
-  height: 13px;
-  min-width: 13px;
-  min-height: 13px;
-  padding: 0;
+  width: 13px !important;
+  height: 13px !important;
+  min-width: 13px !important;
+  min-height: 13px !important;
+  padding: 0 !important;
   margin: 0;
   border: none;
   border-radius: 3px;
-  display: inline-block;
+  display: inline-block !important;
   background: transparent;
   box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.45);
   cursor: pointer;
   pointer-events: auto;
-  flex: 0 0 auto;
+  flex: 0 0 13px;
   vertical-align: middle;
   transition: box-shadow 0.12s ease;
 }
 .indicator-chip-dot:hover { box-shadow: inset 0 0 0 1.5px #2962ff; }
 .indicator-chip-dot:focus-visible { outline: 2px solid #2962ff; outline-offset: 1px; }
 
-.indicator-legends-stack {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  width: fit-content;
+.indicator-legends-row {
+  display: flex !important;
+  flex-direction: column !important;
+  flex-wrap: nowrap !important;
+  align-items: flex-start !important;
+  flex: 0 0 100% !important;
+  width: 100%;
   max-width: 100%;
+  margin-top: 2px;
+  pointer-events: none;
 }
-.indicator-legends-stack.lg-folded .lg-chip {
+.indicator-legends-stack {
+  display: flex !important;
+  flex-direction: column !important;
+  flex-wrap: nowrap !important;
+  align-items: flex-start !important;
+  gap: 3px;
+  width: fit-content !important;
+  max-width: 100%;
+  pointer-events: none;
+}
+.grid-single .indicator-legends-stack {
+  max-height: max(52px, calc(var(--pane0-height, 100dvh) - 126px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  pointer-events: auto;
+}
+.grid-single .indicator-legends-stack.lg-folded {
+  max-height: none;
+  overflow: visible;
+  pointer-events: none;
+}
+.technical-indicator-legends,
+.customScript-indicator-legends,
+.customScript-strategy-legends,
+.lg-pane-strip,
+.lg-pane-strip-host {
+  display: flex !important;
+  flex-direction: column !important;
+  flex-wrap: nowrap !important;
+  align-items: flex-start !important;
+  gap: 3px;
+  width: auto;
+  max-width: 100%;
+  pointer-events: none;
+}
+.technical-indicator-legends:empty,
+.customScript-indicator-legends:empty,
+.customScript-strategy-legends:empty,
+.lg-pane-strip:empty,
+.lg-pane-strip-host:empty {
+  display: none !important;
+}
+.lg-pane-strip-host {
+  position: absolute;
+  top: 6px;
+  left: 8px;
+  z-index: 10;
+  max-width: calc(100% - 16px);
+}
+.indicator-legends-stack .lg-chip:not(:hover):not(:focus-within) .lg-chip-name,
+.indicator-legends-stack .lg-chip:not(:hover):not(:focus-within) .lg-chip-sets,
+.lg-pane-strip .lg-chip:not(:hover):not(:focus-within) .lg-chip-name,
+.lg-pane-strip .lg-chip:not(:hover):not(:focus-within) .lg-chip-sets {
+  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.9), 0 0 4px rgba(255, 255, 255, 0.75);
+}
+:root[data-theme="dark"] .indicator-legends-stack .lg-chip:not(:hover):not(:focus-within) .lg-chip-name,
+:root[data-theme="dark"] .indicator-legends-stack .lg-chip:not(:hover):not(:focus-within) .lg-chip-sets,
+:root[data-theme="dark"] .lg-pane-strip .lg-chip:not(:hover):not(:focus-within) .lg-chip-name,
+:root[data-theme="dark"] .lg-pane-strip .lg-chip:not(:hover):not(:focus-within) .lg-chip-sets {
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.78), 0 0 4px rgba(13, 17, 26, 0.82);
+}
+.drawing-active .lg-pane-strip-host,
+.drawing-active .lg-pane-strip-host * {
+  pointer-events: none !important;
+}
+.indicator-legends-stack.lg-folded > .technical-indicator-legends,
+.indicator-legends-stack.lg-folded > .customScript-indicator-legends,
+.indicator-legends-stack.lg-folded > .customScript-strategy-legends,
+.indicator-legends-stack.lg-folded .lg-chip,
+.lg-pane-strip.lg-folded .lg-chip {
   display: none !important;
 }
 
 .lg-chip {
   display: inline-flex !important;
-  align-items: center;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
   gap: 6px;
   width: fit-content !important;
   max-width: 100%;
   min-height: 22px;
-  padding: 1px 6px 1px 6px;
+  padding: 1px 6px;
   border: 1px solid transparent;
   border-radius: 7px;
   background: transparent;
@@ -416,6 +493,7 @@
   color: var(--text);
   pointer-events: auto;
   user-select: none;
+  white-space: nowrap;
   transition: border-color 0.12s ease, background 0.12s ease;
 }
 .lg-chip:hover,
@@ -428,17 +506,26 @@
   border-color: #363c4e;
   background: rgba(16, 20, 31, 0.86);
 }
+.lg-chip > button.lg-chip-label,
+.lg-chip > span.lg-chip-label,
 .lg-chip-label {
-  display: inline-flex;
+  display: inline-flex !important;
   align-items: baseline;
+  justify-content: flex-start;
   gap: 6px;
-  padding: 0;
+  width: auto !important;
+  height: auto !important;
+  min-height: 0 !important;
+  padding: 0 !important;
   border: none;
   background: transparent;
   color: inherit;
   font: inherit;
   cursor: pointer;
   text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .lg-chip-label:disabled {
   cursor: default;
@@ -469,8 +556,13 @@
   pointer-events: none;
   transition: opacity 0.12s ease, max-width 0.14s ease;
 }
+.lg-chip:not(:hover):not(:focus-within) .lg-chip-controls > button {
+  pointer-events: none !important;
+}
 .lg-chip:hover .lg-chip-controls,
-.lg-chip:focus-within .lg-chip-controls {
+.lg-chip:focus-within .lg-chip-controls,
+.lg-chip:hover .lg-chip-controls > button,
+.lg-chip:focus-within .lg-chip-controls > button {
   opacity: 1;
   max-width: 140px;
   pointer-events: auto;
