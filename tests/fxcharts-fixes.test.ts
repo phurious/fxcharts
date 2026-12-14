@@ -558,9 +558,49 @@ describe('Unbounded Pine indicator candles (>5000 bars), removable Volume, secon
     const pickerCss = fs.readFileSync(path.resolve(process.cwd(), 'src/app/color-picker.css'), 'utf8');
 
     expect(chartTsx).toMatch(/api\.addSeries\(LineSeries,\s*\{\s*\.\.\.options,\s*crosshairMarkerVisible:\s*false,\s*pointMarkersVisible:\s*false/);
+    expect(chartTsx).toContain('scriptSubPriceFormat');
+    expect(chartTsx).not.toContain('forceEnable ?? !currentlyAuto');
     expect(chartTsx).toContain("btn.className = 'lg-pane-autofit-btn'");
     expect(chartTsx).toContain('autofitPane(targetIdx)');
     expect(chartTsx).toContain('.lg-pane-strip-host, .lg-pane-autofit-btn, .color-picker');
     expect(pickerCss).toMatch(/\.lg-pane-autofit-btn\s*\{[^}]*position:\s*absolute/s);
+  });
+
+  it('maps Pine subpane hlines, fills, circle plots, and overlay trendline drawings cleanly without phantom empty line series', async () => {
+    const { NextRequest } = await import('next/server');
+    const { POST } = await import('../src/app/api/pine/run/route');
+
+    const bars = Array.from({ length: 240 }, (_, i) => {
+      const c = Number((0.58 + Math.sin(i * 0.18) * 0.0025).toFixed(5));
+      return { time: 1_796_000_000 + i * 900, open: Number((c - 0.0002).toFixed(5)), high: Number((c + 0.0006).toFixed(5)), low: Number((c - 0.0006).toFixed(5)), close: c, volume: 120 + (i % 40) };
+    });
+
+    const runScript = async (scriptId: string) => {
+      const req = new NextRequest('http://192.168.2.23:8086/api/pine/run', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ scriptId, bars, symbol: 'oanda:NZD/USD', timeframe: '15', inputs: {} }),
+      });
+      const res = await POST(req);
+      expect(res.status).toBe(200);
+      return await res.json() as import('../src/lib/types').CustomScriptResult;
+    };
+
+    const stochRsi = await runScript('stoch_rsi');
+    expect(stochRsi.overlay).toBe(false);
+    expect(stochRsi.plots.filter(p => p.style === 'line').map(p => p.title)).toEqual(['%K', '%D']);
+    expect(stochRsi.plots.filter(p => p.style === 'hline').map(p => p.id)).toEqual(['p_2', 'p_3']);
+    const fillPlot = stochRsi.plots.find(p => p.style === 'fill');
+    expect(fillPlot?.plot1).toBe('p_2');
+    expect(fillPlot?.plot2).toBe('p_3');
+    expect(fillPlot?.data.length).toBeGreaterThanOrEqual(2);
+
+    const chand = await runScript('chand');
+    expect(chand.plots.filter(p => p.style === 'circles').map(p => p.title)).toEqual(['Breach up', 'Breach down']);
+
+    const autoTl = await runScript('autotrendline');
+    expect(autoTl.plots.filter(p => p.style === 'line').map(p => p.title)).toEqual(['TT', 'TB']);
+    expect(autoTl.plots.filter(p => p.style === 'shape').length).toBeGreaterThan(0);
+    expect(autoTl.drawings?.lines.length).toBeGreaterThan(0);
   });
 });

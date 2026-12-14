@@ -152,6 +152,7 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
   const incomingTime = useRef<number | null | undefined>(undefined);
   const margin = useRef<number | null>(null);
   const syncAutofitRef = useRef<(() => void) | null>(null);
+  const autofitPaneRef = useRef<((paneIndex: number) => void) | null>(null);
   const referencePinPending = useRef(false);
   const historyInteractionUntil = useRef(0);
   const historyDemand = useRef(false);
@@ -664,18 +665,20 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
       if (indicator === 'RSI') {
         paneKeys.push('tech:RSI');
         const series = addLine('RSI', styledColor(palette.rsi), pane++, false, undefined, styledWidth);
+        series.priceScale().applyOptions({ autoScale: true, scaleMargins: { top: 0.05, bottom: 0.05 } });
         series.createPriceLine({ price: 70, color: palette.rsiBand, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false });
         series.createPriceLine({ price: 30, color: palette.rsiBand, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false });
       }
       if (indicator === 'MACD') {
         paneKeys.push('tech:MACD');
-        const macdPrec = Math.max(2, symbolPrecision);
+        const macdPrec = Math.max(2, symbolPrecision >= 4 ? symbolPrecision + 1 : symbolPrecision);
         const macdFormat = { type: 'price' as const, precision: macdPrec, minMove: Number((10 ** -macdPrec).toFixed(macdPrec)) };
         const histStyle = props.indicatorStyles?.['MACD:hist'];
         const sigStyle = props.indicatorStyles?.['MACD:signal'];
         const sigColor = sigStyle?.color ? withAlpha(sigStyle.color, sigStyle.opacity) : palette.macdSignal;
         const sigWidth = Math.max(1, Math.min(4, sigStyle?.lineWidth ?? 1)) as 1 | 2 | 3 | 4;
         const histogram = api.addSeries(HistogramSeries, { priceLineVisible: false, lastValueVisible: false, priceFormat: macdFormat, ...(histStyle?.color ? { color: withAlpha(histStyle.color, histStyle.opacity) } : {}) }, pane);
+        histogram.priceScale().applyOptions({ autoScale: true, scaleMargins: { top: 0.05, bottom: 0.05 } });
         entries.current.push({ series: histogram as ISeriesApi<SeriesType>, kind: 'macd-histogram' });
         addLine('macd-line', styledColor(palette.blue), pane, false, macdPrec, styledWidth);
         addLine('macd-signal', sigColor, pane++, false, macdPrec, sigWidth);
@@ -700,28 +703,25 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
         const override = styleForPlot(instanceStyle, plot.id);
         const baseColor = override?.color ?? plot.color ?? DEFAULT_INDICATOR_COLOR;
         const color = override?.opacity != null ? withAlpha(baseColor, override.opacity) : baseColor;
-        let maxAbs = 0;
-        if (plotPane > 0) {
-          for (const pt of plot.data) {
-            const v = Math.abs(pt.value ?? pt.close ?? 0);
-            if (Number.isFinite(v) && v > maxAbs) maxAbs = v;
-          }
-        }
-        const subPrec = plotPane > 0 && maxAbs > 0 && maxAbs < 1 ? Math.max(5, symbolPrecision) : undefined;
-        const plotPriceFormat = plotPane === 0
-          ? symbolPriceFormat
-          : subPrec
-            ? { type: 'price' as const, precision: subPrec, minMove: Number((10 ** -subPrec).toFixed(subPrec)) }
-            : undefined;
-        const options = { color, lastValueVisible: false, priceLineVisible: plot.trackprice === true, visible: !props.indicatorsHidden, ...(plotPriceFormat ? { priceFormat: plotPriceFormat } : {}) };
+        const plotPriceFormat = plotPane === 0 ? symbolPriceFormat : scriptSubPriceFormat;
+        const options = { color, lastValueVisible: false, priceLineVisible: plot.trackprice === true, visible: !props.indicatorsHidden, priceFormat: plotPriceFormat };
         const width = (override?.lineWidth ?? plot.width ?? 1) as 1 | 2 | 3 | 4;
         const lineTypeOverride = override?.lineType ?? (plot.style.startsWith('step') ? 'step' : 'line');
         const series = plot.style === 'histogram' || plot.style === 'columns' || lineTypeOverride === 'histogram' ? api.addSeries(HistogramSeries, { ...options, base: plot.histbase ?? 0 }, plotPane)
           : plot.style === 'bar' ? api.addSeries(BarSeries, { ...options, upColor: color, downColor: color }, plotPane)
           : plot.style === 'candle' ? api.addSeries(CandlestickSeries, { ...options, upColor: color, downColor: color, wickUpColor: color, wickDownColor: color, borderUpColor: color, borderDownColor: color }, plotPane)
           : api.addSeries(LineSeries, { ...options, crosshairMarkerVisible: false, pointMarkersVisible: false, lineWidth: width, lineType: lineTypeOverride === 'step' ? LineType.WithSteps : LineType.Simple, lineStyle: plot.lineStyle?.includes('dashed') ? LineStyle.Dashed : plot.lineStyle?.includes('dotted') ? LineStyle.Dotted : LineStyle.Solid }, plotPane);
+        if (plotPane > 0) {
+          series.priceScale().applyOptions({ autoScale: true, scaleMargins: { top: 0.05, bottom: 0.05 } });
+        }
         entries.current.push({ series: series as ISeriesApi<SeriesType>, kind: 'customScript/' + script.instanceId + '/' + plot.id });
       }
+      const baseAnchorOptions = { color: 'transparent', lineVisible: false, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false, visible: !props.indicatorsHidden };
+      const anchor = api.addSeries(LineSeries, { ...baseAnchorOptions, priceFormat: targetPane === 0 ? symbolPriceFormat : scriptSubPriceFormat, autoscaleInfoProvider: makeAnchorAutoscale(script.instanceId, true, targetPane === 0) }, targetPane);
+      if (targetPane > 0) anchor.priceScale().applyOptions({ autoScale: true, scaleMargins: { top: 0.05, bottom: 0.05 } });
+      const overlayAnchor = targetPane === 0 ? anchor : api.addSeries(LineSeries, { ...baseAnchorOptions, priceFormat: symbolPriceFormat, autoscaleInfoProvider: makeAnchorAutoscale(script.instanceId, false, true) }, 0);
+      customScriptAnchors.current.set(script.instanceId, { pane: targetPane, series: anchor, overlaySeries: overlayAnchor });
+      for (const [index, series] of [[targetPane, anchor], [0, overlayAnchor]] as const) if (!customScriptFills.current.has(index)) { const primitive = new CustomScriptFillPrimitive(); series.attachPrimitive(primitive); customScriptFills.current.set(index, primitive); }
     }
     const allPanes = api.panes();
     if (allPanes.length > 1 && paneKeys.length === allPanes.length - 1) {
@@ -810,6 +810,21 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
       for (const scale of scales) {
         scale.setAutoScale(false);
         scale.setAutoScale(true);
+      const isVolPane = paneIndex > 0 && paneKeys[paneIndex - 1] === 'volume';
+      const defaultMargins = paneIndex === 0
+        ? { top: latest.current.referenceGold && !latest.current.vhatkarTradeZones ? 0 : 0.04, bottom: latest.current.referenceGold ? 0 : 0.04 }
+        : isVolPane
+          ? { top: 0.05, bottom: 0 }
+          : { top: 0.05, bottom: 0.05 };
+      try {
+        const rightScale = targetPane.priceScale('right');
+        rightScale.setAutoScale(false);
+        rightScale.applyOptions({ autoScale: true, scaleMargins: defaultMargins });
+      } catch { /* overlay-only pane */ }
+      for (const s of targetPane.getSeries()) {
+        const ps = s.priceScale();
+        ps.setAutoScale(false);
+        ps.setAutoScale(true);
       }
       syncPaneAutofitStates();
       redraw();
@@ -818,6 +833,7 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
         redraw();
       });
     };
+    autofitPaneRef.current = autofitPane;
     const syncSubpaneHosts = (): boolean => {
       const livePanes = api.panes();
       const p0H = Math.round(livePanes[0]?.getHeight() ?? container.current?.clientHeight ?? 0);
@@ -1129,6 +1145,7 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
     if (preservedView.current?.context === viewContext && preservedView.current.range) api.timeScale().setVisibleLogicalRange(preservedView.current.range);
     return () => {
       syncAutofitRef.current = null;
+      autofitPaneRef.current = null;
       if (subpaneRaf) cancelAnimationFrame(subpaneRaf);
       for (const host of Object.values(subpaneHosts)) host.remove();
       for (const btn of Object.values(paneAutofitBtns)) btn.remove();
@@ -1252,7 +1269,17 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
     },
     zoom: factor => { const api = chart.current, range = api?.timeScale().getVisibleLogicalRange(); if (!api || !range) return; const center = (range.from + range.to) / 2, half = (range.to - range.from) / 2 / factor; api.timeScale().setVisibleLogicalRange({ from: center - half, to: center + half }); redraw(); },
     syncCrosshair,
-    autoScale: enabled => { chart.current?.priceScale('right').setAutoScale(enabled); redraw(); },
+    autoScale: enabled => {
+      const api = chart.current;
+      if (!api) return;
+      if (enabled && autofitPaneRef.current) {
+        for (let p = 0; p < api.panes().length; p++) autofitPaneRef.current(p);
+      } else {
+        api.priceScale('right').setAutoScale(enabled);
+        syncAutofitRef.current?.();
+        redraw();
+      }
+    },
     goToDate: time => {
       const api = chart.current, data = latest.current.candles;
       if (!api || !data.length || !Number.isFinite(time) || time < data[0].time || time > data.at(-1)!.time) return false;
