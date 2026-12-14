@@ -465,12 +465,15 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
             for (const script of latest.current.customPlots ?? []) {
               const plot = script.result.plots.find(plot => kind === 'customScript/' + script.instanceId + '/' + plot.id);
               if (plot) {
-                // Engine payloads bake the plot color into every point; a Style-tab
-                // override must replace it, so drop per-point colors for that plot.
+                // Conditional Pine colors (e.g. MACD histogram green/red) arrive as
+                // per-point colors; a Style-tab color override must beat them only
+                // where the engine set none, so keep per-point colors and let the
+                // override fill in the rest.
                 const override = styleForPlot(latest.current.indicatorStyles?.[script.instanceId] as unknown as IndicatorStyleMap | undefined, plot.id);
+                const overrideColorable = !(plot.autoColor ?? false);
                 series.setData(customScriptSeriesData(plot).map(point => {
-                  const { color: plotColor, ...rest } = point;
-                  return { ...(override?.color ? rest : point), time: toChartTime(point.time) };
+                  if (!point.color) return { ...point, ...(overrideColorable && override?.color ? { color: override.color } : {}) , time: toChartTime(point.time) };
+                  return { ...point, time: toChartTime(point.time) };
                 }));
               }
             }
