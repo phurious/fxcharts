@@ -553,17 +553,21 @@ describe('Unbounded Pine indicator candles (>5000 bars), removable Volume, secon
     expect(globalsCss).not.toContain('.volume-legend > button');
   });
 
-  it('disables crosshair intersection dots on all indicator series and mounts Autofit buttons on every pane', () => {
+  it('disables crosshair intersection dots on all indicator series and mounts unconditional Autofit buttons that scale strictly to visible bars', () => {
     const chartTsx = fs.readFileSync(path.resolve(process.cwd(), 'src/components/chart.tsx'), 'utf8');
     const pickerCss = fs.readFileSync(path.resolve(process.cwd(), 'src/app/color-picker.css'), 'utf8');
 
     expect(chartTsx).toMatch(/api\.addSeries\(LineSeries,\s*\{\s*\.\.\.options,\s*crosshairMarkerVisible:\s*false,\s*pointMarkersVisible:\s*false/);
+    expect(chartTsx).toContain('makeAnchorAutoscale');
     expect(chartTsx).toContain('scriptSubPriceFormat');
+    expect(chartTsx).not.toContain('index % 2 ? high : low');
     expect(chartTsx).not.toContain('forceEnable ?? !currentlyAuto');
     expect(chartTsx).toContain("btn.className = 'lg-pane-autofit-btn'");
     expect(chartTsx).toContain('autofitPane(targetIdx)');
     expect(chartTsx).toContain('.lg-pane-strip-host, .lg-pane-autofit-btn, .color-picker');
     expect(pickerCss).toMatch(/\.lg-pane-autofit-btn\s*\{[^}]*position:\s*absolute/s);
+    expect(pickerCss).toContain('.lg-pane-autofit-btn[data-manual-scale="true"]');
+    expect(pickerCss).toContain('.lg-pane-autofit-btn[data-autofit="true"] svg');
   });
 
   it('maps Pine subpane hlines, fills, circle plots, and overlay trendline drawings cleanly without phantom empty line series', async () => {

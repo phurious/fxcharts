@@ -34,8 +34,8 @@ import type { VhatkarResult } from '@/lib/vhatkar';
 import { VhatkarOverlay, type VhatkarProjection } from './vhatkar-overlay';
 import { CustomScriptDrawingOverlay } from './customScript-drawing-overlay';
 import { CustomScriptFillPrimitive } from './customScript-fill-primitive';
-import { customScriptDrawingPrices, customScriptDrawingTime, customScriptTimeLogical, projectCustomScriptDrawingData, type ProjectedCustomScriptDrawing } from '@/lib/customScript-drawings';
-import { CUSTOM_SCRIPT_NATIVE_STYLES, customScriptPlotPrices, customScriptPlotVisible, customScriptSeriesData, projectCustomScriptPlots } from '@/lib/customScript-visuals';
+import { customScriptDrawingTime, customScriptTimeLogical, projectCustomScriptDrawingData, type ProjectedCustomScriptDrawing } from '@/lib/customScript-drawings';
+import { CUSTOM_SCRIPT_NATIVE_STYLES, customScriptPlotVisible, customScriptSeriesData, projectCustomScriptPlots } from '@/lib/customScript-visuals';
 import { strategyMarkers, type StrategyChartResult } from '@/lib/strategy-markers';
 
 export type ChartHandle = { fit: () => void; range: (days: number | null) => void; goToDate: (time: number) => boolean; autoScale: (enabled: boolean) => void; screenshot: () => Promise<void>; captureImage: (maxWidth?:number) => Promise<string|null>; syncCrosshair: (time: number | null) => void; zoom: (factor: number) => void; cancelDrawing: () => void; finishDrawing: () => void; focusDrawing: (drawing: Drawing) => void };
@@ -235,9 +235,8 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
           paneRoot.style.setProperty('--pane0-height', nextPane0);
         }
       }
-      const cappedHeaderSpace = Math.min(latest.current.reservedTopSpace ?? 0, 104);
-      const top = latest.current.referenceGold && !latest.current.vhatkarTradeZones ? 0 : Math.min(.24, Math.max(.10, (cappedHeaderSpace + 10) / Math.max(1, paneHeight)));
-      if (margin.current !== top) { margin.current = top; api.priceScale('right').applyOptions({ scaleMargins: { top, bottom: latest.current.referenceGold ? 0 : .08 } }); }
+      const top = latest.current.referenceGold && !latest.current.vhatkarTradeZones ? 0 : .04;
+      if (margin.current !== top) { margin.current = top; api.priceScale('right').applyOptions({ scaleMargins: { top, bottom: latest.current.referenceGold ? 0 : .04 } }); }
       const volume = entries.current.find(e => e.kind === 'volume')?.series;
       const last = latest.current.candles.at(-1);
       const lockedTime = latest.current.lockedCursorTime;
@@ -478,19 +477,16 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
           }
         }
       }
+      const anchorSeed = [{ time: toChartTime(data[0].time), value: data[0].close }];
       for (const script of latest.current.customPlots ?? []) {
-        const anchors = customScriptAnchors.current.get(script.instanceId), drawings = script.result.drawings;
+        const anchors = customScriptAnchors.current.get(script.instanceId);
         if (!anchors) continue;
-        const localPrices = [...(drawings ? customScriptDrawingPrices(drawings, false, data) : []), ...customScriptPlotPrices(script.result, false, data)];
-        const forcedPrices = [...(drawings ? customScriptDrawingPrices(drawings, true, data) : []), ...customScriptPlotPrices(script.result, true, data)];
-        const setAnchor = (series: ISeriesApi<'Line'>, prices: number[]) => {
-          series.applyOptions({ visible: !latest.current.indicatorsHidden });
-          if (!prices.length) { series.setData([]); return; }
-          const low = Math.min(...prices), high = Math.max(...prices), times = drawings?.barTimes ?? data.map(c => c.time);
-          series.setData(times.map((time, index) => ({ time: toChartTime(time), value: index % 2 ? high : low })));
-        };
-        setAnchor(anchors.series, anchors.pane === 0 ? [...localPrices, ...forcedPrices] : localPrices);
-        if (anchors.overlaySeries !== anchors.series) setAnchor(anchors.overlaySeries, forcedPrices);
+        anchors.series.applyOptions({ visible: !latest.current.indicatorsHidden });
+        anchors.series.setData(anchorSeed);
+        if (anchors.overlaySeries !== anchors.series) {
+          anchors.overlaySeries.applyOptions({ visible: !latest.current.indicatorsHidden });
+          anchors.overlaySeries.setData(anchorSeed);
+        }
       }
       if (previousRange && anchorTime !== null && anchorIndex !== null) {
         const nextIndex = scale.timeToIndex(anchorTime, true);
@@ -597,7 +593,8 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
       autoSize: true,
       layout: { background: { type: ColorType.Solid, color: palette.background }, textColor: palette.text, fontFamily: '-apple-system, system-ui, "Trebuchet MS", Roboto, Ubuntu, sans-serif', fontSize: 13, attributionLogo: false, panes: { separatorColor: palette.separator, separatorHoverColor: palette.separatorHover, enableResize: true } },
       grid: { vertLines: { color: palette.grid, style: LineStyle.SparseDotted, visible: props.showGrid }, horzLines: { color: palette.grid, style: LineStyle.SparseDotted, visible: props.showGrid } },
-      rightPriceScale: { borderColor: palette.border, minimumWidth: 76, scaleMargins: { top: 0.10, bottom: 0.08 } },
+      rightPriceScale: { borderColor: palette.border, minimumWidth: 76, scaleMargins: { top: 0.04, bottom: 0.04 } },
+      overlayPriceScales: { scaleMargins: { top: 0.05, bottom: 0.05 } },
       timeScale: { borderColor: palette.border, timeVisible: props.interval !== '1440', secondsVisible: isSecondsInterval(props.interval) || props.chartType === 'ticks', rightOffset: 6, barSpacing: 7, minBarSpacing: 1, tickMarkMaxCharacterLength: isSecondsInterval(props.interval) || props.chartType === 'ticks' ? 8 : 5, ...(props.interval !== '1440' ? { tickMarkFormatter: (time: unknown, type: number) => typeof time === 'number' ? type <= 2 ? new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric' }).format(new Date(labelTime(time) * 1000)) : chartTime(labelTime(time), 'UTC', false, isSecondsInterval(props.interval) || props.chartType === 'ticks') : '' } : {}) },
       localization: { timeFormatter: (time: unknown) => typeof time === 'number' ? chartTime(labelTime(time), 'UTC', true, isSecondsInterval(props.interval) || props.chartType === 'ticks') : '' },
       crosshair: { mode: CrosshairMode.Normal, vertLine: { color: palette.crosshair, style: LineStyle.Dashed, labelBackgroundColor: palette.crosshairLabel }, horzLine: { color: palette.crosshair, style: LineStyle.Dashed, labelBackgroundColor: palette.crosshairLabel } },
@@ -645,7 +642,7 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
       const overlay = props.volumeOverlay !== false;
       if (!overlay) paneKeys.push('volume');
       const volume = api.addSeries(HistogramSeries, { priceFormat: { type: 'volume' }, priceLineVisible: false, lastValueVisible: false, ...(overlay ? { priceScaleId: 'volume-overlay' } : {}) }, overlay ? 0 : pane++);
-      if (overlay) volume.priceScale().applyOptions({ scaleMargins: { top: props.referenceGold && props.interval === '5' ? .83 : .75, bottom: 0 } });
+      volume.priceScale().applyOptions({ scaleMargins: overlay ? { top: props.referenceGold && props.interval === '5' ? .83 : .78, bottom: 0 } : { top: .05, bottom: 0 } });
       entries.current.push({ series: volume as ISeriesApi<SeriesType>, kind: 'volume' });
     }
     for (const indicator of props.indicators) {
@@ -686,15 +683,99 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
     }
     customScriptAnchors.current.clear();
     customScriptFills.current.clear();
+    const makeAnchorAutoscale = (instanceId: string, includeLocal: boolean, includeForced: boolean) => (): AutoscaleInfo | null => {
+      if (latest.current.indicatorsHidden) return null;
+      const liveScript = (latest.current.customPlots ?? []).find(s => s.instanceId === instanceId);
+      const data = latest.current.candles;
+      const range = api.timeScale().getVisibleLogicalRange();
+      if (!liveScript || !data.length || !range) return null;
+      const fromIdx = Math.max(0, Math.floor(range.from));
+      const toIdx = Math.min(data.length - 1, Math.ceil(range.to));
+      if (fromIdx > toIdx) return null;
+      const minTime = data[fromIdx].time;
+      const maxTime = data[toIdx].time;
+      const matchesScope = (plot: import('@/lib/types').CustomScriptPlot) =>
+        Boolean(plot.forceOverlay) ? includeForced : includeLocal;
+      const nonNativePlots = liveScript.result.plots.filter(
+        plot => matchesScope(plot) &&
+          !CUSTOM_SCRIPT_NATIVE_STYLES.has(plot.style) &&
+          customScriptPlotVisible(plot) &&
+          !['background', 'barcolor', 'fill', 'hline'].includes(plot.style),
+      );
+      const hasAnyDataPlot = liveScript.result.plots.some(
+        plot => matchesScope(plot) &&
+          customScriptPlotVisible(plot) &&
+          !['background', 'barcolor', 'fill', 'hline'].includes(plot.style) &&
+          !((plot.style === 'shape' || plot.style === 'char') && plot.data.every(pt => pt.location !== 'absolute')),
+      );
+      const plotsToScale = nonNativePlots.length > 0
+        ? nonNativePlots
+        : !hasAnyDataPlot
+          ? liveScript.result.plots.filter(plot => matchesScope(plot) && plot.style === 'hline' && customScriptPlotVisible(plot))
+          : [];
+      let minVal = Infinity;
+      let maxVal = -Infinity;
+      for (const plot of plotsToScale) {
+        if ((plot.style === 'shape' || plot.style === 'char') && plot.data.some(pt => pt.location && pt.location !== 'absolute')) continue;
+        for (const pt of plot.data) {
+          if (plot.style !== 'hline' && (pt.time < minTime || pt.time > maxTime)) continue;
+          if (pt.value !== undefined && Number.isFinite(pt.value)) {
+            if (pt.value < minVal) minVal = pt.value;
+            if (pt.value > maxVal) maxVal = pt.value;
+          } else if (pt.high !== undefined && pt.low !== undefined && Number.isFinite(pt.high) && Number.isFinite(pt.low)) {
+            if (pt.low < minVal) minVal = pt.low;
+            if (pt.high > maxVal) maxVal = pt.high;
+          }
+        }
+        if (['area', 'areabr'].includes(plot.style) && Number.isFinite(plot.histbase ?? 0)) {
+          const hb = plot.histbase ?? 0;
+          if (hb < minVal) minVal = hb;
+          if (hb > maxVal) maxVal = hb;
+        }
+      }
+      if (!hasAnyDataPlot && !liveScript.result.overlay && includeLocal && liveScript.result.drawings) {
+        const minMs = minTime * 1000, maxMs = maxTime * 1000;
+        for (const ln of liveScript.result.drawings.lines) {
+          if (!ln.forceOverlay && ln.x1 !== null && ln.x2 !== null && ln.y1 !== null && ln.y2 !== null && Math.max(ln.x1, ln.x2) >= minMs && Math.min(ln.x1, ln.x2) <= maxMs) {
+            minVal = Math.min(minVal, ln.y1, ln.y2);
+            maxVal = Math.max(maxVal, ln.y1, ln.y2);
+          }
+        }
+        for (const bx of liveScript.result.drawings.boxes) {
+          if (!bx.forceOverlay && bx.left !== null && bx.right !== null && bx.top !== null && bx.bottom !== null && Math.max(bx.left, bx.right) >= minMs && Math.min(bx.left, bx.right) <= maxMs) {
+            minVal = Math.min(minVal, bx.top, bx.bottom);
+            maxVal = Math.max(maxVal, bx.top, bx.bottom);
+          }
+        }
+      }
+      return minVal <= maxVal && Number.isFinite(minVal) && Number.isFinite(maxVal)
+        ? { priceRange: { minValue: minVal, maxValue: maxVal } }
+        : null;
+    };
     for (const script of props.customPlots ?? []) {
       const instanceStyle = props.indicatorStyles?.[script.instanceId];
       if (!script.result.overlay) paneKeys.push('script:' + script.instanceId);
       const targetPane = script.result.overlay ? 0 : pane++;
-      const anchorOptions = { color: 'transparent', lineVisible: false, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false, visible: !props.indicatorsHidden };
-      const anchor = api.addSeries(LineSeries, anchorOptions, targetPane);
-      const overlayAnchor = targetPane === 0 ? anchor : api.addSeries(LineSeries, anchorOptions, 0);
-      customScriptAnchors.current.set(script.instanceId, { pane: targetPane, series: anchor, overlaySeries: overlayAnchor });
-      for (const [index, series] of [[targetPane, anchor], [0, overlayAnchor]] as const) if (!customScriptFills.current.has(index)) { const primitive = new CustomScriptFillPrimitive(); series.attachPrimitive(primitive); customScriptFills.current.set(index, primitive); }
+      let subMaxAbs = 0;
+      if (targetPane > 0) {
+        for (const plot of script.result.plots) {
+          if (plot.forceOverlay || !customScriptPlotVisible(plot) || ['background', 'barcolor', 'fill', 'hline', 'shape', 'char'].includes(plot.style)) continue;
+          for (const pt of plot.data) {
+            const v = Math.abs(pt.value ?? pt.close ?? 0);
+            if (Number.isFinite(v) && v > subMaxAbs) subMaxAbs = v;
+          }
+        }
+      }
+      const subPrec = targetPane > 0
+        ? subMaxAbs > 0 && subMaxAbs < 1
+          ? Math.min(8, Math.max(5, symbolPrecision, Math.ceil(-Math.log10(subMaxAbs)) + 2))
+          : subMaxAbs > 0 && subMaxAbs < 10
+            ? 3
+            : 2
+        : symbolPrecision;
+      const scriptSubPriceFormat = { type: 'price' as const, precision: subPrec, minMove: Number((10 ** -subPrec).toFixed(subPrec)) };
+      // Create real visible plot series BEFORE invisible anchor series so zOrder 0
+      // on subpanes belongs to an actual data plot with the oscillator's precision.
       for (const plot of script.result.plots) {
         if (!CUSTOM_SCRIPT_NATIVE_STYLES.has(plot.style) || !customScriptPlotVisible(plot)) continue;
         const plotPane = plot.forceOverlay ? 0 : targetPane;
@@ -776,19 +857,26 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
       if (widest.offsetWidth > 0) return widest;
       return cells.length >= 3 ? cells[1] : cells[0];
     };
+    const getPaneIsAuto = (paneObj: ReturnType<IChartApi['panes']>[number]): boolean => {
+      try {
+        return paneObj.priceScale('right').options().autoScale !== false;
+      } catch {
+        const s0 = paneObj.getSeries()[0];
+        return s0 ? s0.priceScale().options().autoScale !== false : true;
+      }
+    };
     const syncPaneAutofitStates = () => {
       const livePanes = api.panes();
       for (let p = 0; p < livePanes.length; p++) {
         const btn = paneAutofitBtns[p];
         if (!btn) continue;
-        let isAuto = true;
-        try {
-          isAuto = livePanes[p].priceScale('right').options().autoScale !== false;
-        } catch {
-          const s0 = livePanes[p].getSeries()[0];
-          if (s0) isAuto = s0.priceScale().options().autoScale !== false;
-        }
+        const isAuto = getPaneIsAuto(livePanes[p]);
+        const autoAttr = isAuto ? 'true' : 'false';
         const manualAttr = isAuto ? 'false' : 'true';
+        if (btn.dataset.autofit !== autoAttr) {
+          btn.dataset.autofit = autoAttr;
+          btn.setAttribute('aria-pressed', autoAttr);
+        }
         if (btn.dataset.manualScale !== manualAttr) btn.dataset.manualScale = manualAttr;
       }
     };
@@ -805,11 +893,6 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
           api.timeScale().setVisibleLogicalRange({ from: Math.max(-0.5, data.length - span), to: data.length + 6 });
         }
       }
-      const scales = new Set(targetPane.getSeries().map(s => s.priceScale()));
-      try { scales.add(targetPane.priceScale('right')); } catch { /* overlay-only pane */ }
-      for (const scale of scales) {
-        scale.setAutoScale(false);
-        scale.setAutoScale(true);
       const isVolPane = paneIndex > 0 && paneKeys[paneIndex - 1] === 'volume';
       const defaultMargins = paneIndex === 0
         ? { top: latest.current.referenceGold && !latest.current.vhatkarTradeZones ? 0 : 0.04, bottom: latest.current.referenceGold ? 0 : 0.04 }
@@ -853,9 +936,11 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
           btn.className = 'lg-pane-autofit-btn';
           btn.dataset.testid = 'pane-autofit-btn';
           btn.dataset.paneIndex = String(p);
+          btn.dataset.autofit = 'true';
           btn.dataset.manualScale = 'false';
+          btn.setAttribute('aria-pressed', 'true');
           const label = p === 0 ? 'Autofit main price pane' : `Autofit subpane ${p}`;
-          btn.title = `${label} vertical scale`;
+          btn.title = `${label} (automatically resize visible bars/indicators to fill pane)`;
           btn.setAttribute('aria-label', label);
           btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg><span>Autofit</span>';
           const targetIdx = p;
@@ -1295,8 +1380,14 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
       historyInteractionUntil.current = 0;
       historyDemand.current = false;
       const api = chart.current, data = latest.current.candles;
-      api?.priceScale('right').setAutoScale(true);
       if (data.length) api?.timeScale().setVisibleLogicalRange({ from: -.5, to: data.length + 5 });
+      if (api && autofitPaneRef.current) {
+        for (let p = 0; p < api.panes().length; p++) autofitPaneRef.current(p);
+      } else if (api) {
+        for (const paneObj of api.panes()) {
+          for (const s of paneObj.getSeries()) s.priceScale().setAutoScale(true);
+        }
+      }
       redraw();
     },
     range: days => {
