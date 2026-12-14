@@ -349,4 +349,40 @@ describe('Unbounded Pine indicator candles (>5000 bars), removable Volume, secon
     expect(isLocalOrLanHostname('fxskynet')).toBe(true);
     expect(isLocalOrLanHostname('evil.example.com')).toBe(false);
   });
+
+  it('preserves Pine input.color group/display metadata, >30 script inputs, and rgba/hex8 color splitting', async () => {
+    const { NextRequest } = await import('next/server');
+    const { POST } = await import('../src/app/api/pine/compile/route');
+    const { parseCustomScriptInputs } = await import('../src/lib/customScript');
+    const { splitHexAlpha, joinHexAlpha } = await import('../src/lib/indicator-style');
+
+    const compileReq = new NextRequest('http://192.168.2.23:8086/api/pine/compile', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ scriptId: 'autotrendline' }),
+    });
+    const compileRes = await POST(compileReq);
+    expect(compileRes.status).toBe(200);
+    const compiled = await compileRes.json() as { inputs: { id: string; name: string; type: string; group?: string; display?: string }[] };
+    const colorInputs = compiled.inputs.filter(i => i.type === 'color');
+    expect(colorInputs.length).toBe(6);
+    expect(colorInputs[0].group).toBe('Fractals');
+
+    const acpReq = new NextRequest('http://192.168.2.23:8086/api/pine/compile', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ scriptId: 'acp' }),
+    });
+    const acpRes = await POST(acpReq);
+    expect(acpRes.status).toBe(200);
+    const acpBody = await acpRes.json() as { inputs: { id: string; type: string; display?: string; defval: string | number | boolean }[] };
+    expect(acpBody.inputs.length).toBeGreaterThan(80);
+    expect(acpBody.inputs.some(i => i.type === 'color' && i.display === 'none')).toBe(true);
+    const fullInputsObj = Object.fromEntries(acpBody.inputs.map(i => [i.id, i.defval]));
+    expect(Object.keys(parseCustomScriptInputs(fullInputsObj)).length).toBe(acpBody.inputs.length);
+
+    expect(splitHexAlpha('#fbf46dff')).toEqual({ color: '#fbf46d', opacity: 1 });
+    expect(splitHexAlpha('rgba(41, 98, 255, 0.5)')).toEqual({ color: '#2962ff', opacity: 0.5 });
+    expect(joinHexAlpha('#2962ff', 0.5)).toBe('#2962ff80');
+  });
 });

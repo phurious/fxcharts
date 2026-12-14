@@ -27,7 +27,7 @@ export function assertSupportedStrategy(source: string) {
 function validId(id: unknown) { return typeof id === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(id); }
 function validName(name: unknown) { return typeof name === 'string' && !!name.trim() && name.length <= 80 && !/\p{Cc}/u.test(name); }
 export function parseCustomScriptInputs(input: unknown): Record<string, CustomScriptInputValue> {
-  if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).length > 30) throw new Error('Invalid script inputs');
+  if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).length > 500) throw new Error('Invalid script inputs');
   const result: Record<string, CustomScriptInputValue> = {};
   for (const [key, value] of Object.entries(input)) {
     if (key.length > 100 || ['__proto__', 'constructor', 'prototype'].includes(key) || !['string', 'number', 'boolean'].includes(typeof value) || (typeof value === 'number' && !Number.isFinite(value)) || (typeof value === 'string' && value.length > 500)) throw new Error('Invalid script input');

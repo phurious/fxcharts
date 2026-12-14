@@ -2492,6 +2492,8 @@ export function WorkspaceApp({
           onToggleVolume={() => patch({ showVolume: !w.showVolume })}
           settings={w.indicatorSettings}
           onSettings={(indicatorSettings) => patch({ indicatorSettings })}
+          indicatorStyles={w.indicatorStyles}
+          onIndicatorStyles={(styles) => patch({ indicatorStyles: { ...w.indicatorStyles, ...styles } })}
           locked={!!w.indicatorsLocked}
           onToggle={toggleIndicator}
           customScripts={[...(w.customScripts ?? []), ...pineBuiltins.filter(builtin => !(w.customScripts ?? []).some(saved => saved.name === builtin.name))]}

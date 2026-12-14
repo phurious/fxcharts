@@ -3,19 +3,28 @@
    so the popover follows the light/dark theme. */
 .color-picker {
   position: fixed;
-  z-index: 1100;
+  inset: auto;
+  margin: 0;
+  z-index: 2147483000;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 10px;
-  width: 220px;
+  padding: 11px;
+  width: 244px;
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
   background: var(--bg);
   border: 1px solid var(--line);
   border-radius: 10px;
-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.38);
   color: var(--text);
   font-size: 12px;
   user-select: none;
+}
+.color-picker-presets {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 4px;
 }
 .color-picker-sv {
   position: relative;
@@ -128,8 +137,9 @@
 .color-picker-favorites-label { color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; font-size: 10px; }
 .color-picker-fav-list { display: flex; flex-wrap: wrap; gap: 4px; }
 .color-picker-fav-swatch {
-  width: 22px;
-  height: 22px;
+  position: relative;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: 1px solid var(--line);
   border-radius: 4px;
@@ -137,9 +147,98 @@
 }
 .color-picker-fav-swatch:hover { border-color: #2962ff; }
 .color-picker-fav-swatch.active { border-color: #2962ff; box-shadow: 0 0 0 1px #2962ff; }
+.color-picker-fav-remove {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #131722;
+  color: #ffffff;
+  font-size: 10px;
+  line-height: 12px;
+  text-align: center;
+  display: none;
+}
+.color-picker-fav-swatch:hover .color-picker-fav-remove { display: block; }
+.color-picker-opacity-value {
+  min-width: 32px;
+  text-align: right;
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.color-picker-thickness {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 4px;
+}
+.color-picker-thickness-btn {
+  flex: 1 1 0;
+  height: 26px;
+  padding: 0 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--hover);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  cursor: pointer;
+  color: var(--text);
+}
+.color-picker-thickness-btn > span {
+  display: block;
+  width: 100%;
+  border-radius: 99px;
+  background: currentColor;
+}
+.color-picker-thickness-btn.active {
+  border-color: #2962ff;
+  color: #2962ff;
+  background: rgba(41, 98, 255, 0.1);
+}
+
+/* TradingView-style Inputs / Style tabs in IndicatorStyleDialog. */
+.indicator-settings-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 4px;
+}
+.indicator-settings-tabs > button {
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+}
+.indicator-settings-tabs > button:hover {
+  color: var(--text);
+}
+.indicator-settings-tabs > button.active {
+  color: #2962ff;
+  border-bottom-color: #2962ff;
+}
+.indicator-settings-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 55dvh;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.indicator-auto-tag {
+  font-weight: 400;
+  font-size: 11px;
+}
 
 /* Indicator style rows (settings dialog Style tab). */
-.indicator-style-section { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.indicator-style-section { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.indicator-style-section--first { margin-top: 0; padding-top: 2px; border-top: none; }
 .indicator-style-head { color: var(--muted); font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; }
 .indicator-style-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; font-size: 13px; color: var(--text); }
 .indicator-style-title { font-weight: 500; }

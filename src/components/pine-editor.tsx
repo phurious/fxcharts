@@ -2,6 +2,8 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import type { CustomScriptDocument, CustomScriptInput, CustomScriptInputValue, CustomScriptResult } from '@/lib/types';
 import { MAX_CUSTOM_SCRIPT_SOURCE, parseCustomScriptDocuments } from '@/lib/customScript';
+import { joinHexAlpha, splitHexAlpha } from '@/lib/indicator-style';
+import { ColorSwatch } from './color-picker';
 import { Modal } from './modal';
 import { randomId } from '@/lib/uuid';
 
@@ -95,7 +97,7 @@ export const PineEditor = memo(function PineEditor({
     const change = (next: CustomScriptInputValue) => setInputs(previous => ({ ...previous, [input.id]: next }));
     if (input.type === 'bool') return <input key={input.id} {...attrs} type="checkbox" checked={value === true} onChange={event => change(event.target.checked)} />;
     if (input.options || input.type === 'source') return <select key={input.id} {...attrs} value={String(value)} onChange={event => change(['int', 'float'].includes(input.type) ? Number(event.target.value) : event.target.value)}>{(input.options ?? ['open', 'high', 'low', 'close', 'hl2', 'hlc3', 'ohlc4', 'volume']).map(option => <option key={String(option)} value={String(option)}>{String(option)}</option>)}</select>;
-    if (input.type === 'color') return <span key={input.id} className="customScript-color-input"><input {...attrs} type="color" value={String(value).slice(0, 7)} onChange={event => change(event.target.value + (String(value).length === 9 ? String(value).slice(7) : ''))} /></span>;
+    if (input.type === 'color') { const parsed = splitHexAlpha(value); return <ColorSwatch key={input.id} ariaLabel={`Pick ${input.name} color`} value={{ color: parsed.color, opacity: parsed.opacity }} slots={{ opacity: true }} onChange={patch => { const encoded = joinHexAlpha(patch.color, patch.opacity ?? parsed.opacity); if (encoded) change(encoded); }} />; }
     const numeric = ['int', 'float', 'price'].includes(input.type);
     return <input key={input.id} {...attrs} type={numeric ? 'number' : 'text'} min={input.minval} max={input.maxval} step={input.type === 'int' ? 1 : 'any'} value={String(value)} onChange={event => change(numeric && event.target.value !== '' ? Number(event.target.value) : event.target.value)} />;
   };

@@ -43,15 +43,22 @@ export function withAlpha(color: string | undefined, opacity?: number): string {
   return `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${Math.max(0, Math.min(1, opacity))})`;
 }
 
-// "#rrggbbaa" → { color: "#rrggbb", opacity } for Pine color inputs.
+// "#rrggbbaa" / "rgba(r,g,b,a)" → { color: "#rrggbb", opacity } for Pine color inputs.
 export function splitHexAlpha(value: unknown): { color: string; opacity: number } {
-  const raw = String(value ?? '');
+  const raw = String(value ?? '').trim();
   if (raw.length === 9 && HEX8.test(raw)) {
     const alpha = parseInt(raw.slice(7), 16);
     return { color: raw.slice(0, 7), opacity: Math.round((alpha / 255) * 100) / 100 };
   }
-  if (!isHexColor(raw)) return { color: DEFAULT_INDICATOR_COLOR, opacity: 1 };
-  return { color: raw.slice(0, 7), opacity: 1 };
+  const rgba = /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})(?:\s*,\s*([0-9.]+))?\s*\)$/i.exec(raw);
+  if (rgba) {
+    const color = rgbToHex({ r: Number(rgba[1]), g: Number(rgba[2]), b: Number(rgba[3]) });
+    const opacity = rgba[4] !== undefined ? (clampOpacity(Number(rgba[4])) ?? 1) : 1;
+    return { color, opacity: Math.round(opacity * 100) / 100 };
+  }
+  const rgb = hexToRgb(raw);
+  if (!rgb) return { color: DEFAULT_INDICATOR_COLOR, opacity: 1 };
+  return { color: rgbToHex(rgb), opacity: 1 };
 }
 
 export function joinHexAlpha(color: string, opacity: unknown): string {

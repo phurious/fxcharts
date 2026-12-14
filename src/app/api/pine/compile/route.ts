@@ -5,8 +5,8 @@ import { pineWorkerCall } from '@/server/pine-worker';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
-type EnginePlotMeta = { id: string; kind: string; title: string; type: string; overlay: boolean; defaultColor?: string };
-type EngineInputMeta = { id: string; type: string; title: string; default: CustomScriptInputValue; minval?: number; maxval?: number; options?: CustomScriptInputValue[] };
+type EnginePlotMeta = { id: string; kind: string; title: string; type: string; overlay: boolean; defaultColor?: string | null };
+type EngineInputMeta = { id: string; type: string; title: string; default: CustomScriptInputValue; minval?: number | string; maxval?: number | string; step?: number | string; options?: CustomScriptInputValue[]; group?: string; inline?: string; tooltip?: string; display?: string };
 type CompileMeta = {
   plots?: EnginePlotMeta[] | null;
   plotsMeta?: EnginePlotMeta[] | null;
@@ -18,10 +18,15 @@ type CompileMeta = {
 
 function mapInputs(schema: EngineInputMeta[]): CustomScriptInput[] {
   return schema.map(entry => ({
-    id: entry.id, name: entry.title, type: entry.type, defval: entry.default,
-    ...(entry.minval !== undefined ? { minval: entry.minval } : {}),
-    ...(entry.maxval !== undefined ? { maxval: entry.maxval } : {}),
+    id: entry.id, name: entry.title || entry.id, type: entry.type, defval: entry.default,
+    ...(typeof entry.minval === 'number' && Number.isFinite(entry.minval) ? { minval: entry.minval } : {}),
+    ...(typeof entry.maxval === 'number' && Number.isFinite(entry.maxval) ? { maxval: entry.maxval } : {}),
+    ...(typeof entry.step === 'number' && Number.isFinite(entry.step) ? { step: entry.step } : {}),
     ...(entry.options ? { options: entry.options } : {}),
+    ...(entry.group ? { group: entry.group } : {}),
+    ...(entry.inline ? { inline: entry.inline } : {}),
+    ...(entry.tooltip ? { tooltip: entry.tooltip } : {}),
+    ...(entry.display ? { display: entry.display } : {}),
   }));
 }
 

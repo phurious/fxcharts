@@ -243,7 +243,8 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
             candle: (value: number | null, xloc: import('@/lib/types').CustomScriptXLoc) => { const time = timeOf(value, xloc); return time === null ? undefined : lookup.current.get(time); },
           };
         };
-        return [...projectCustomScriptPlots(script.result, script.instanceId, projection), ...projectCustomScriptDrawingData(data, script.instanceId, projection)].map(item => item.kind === 'path' && item.object.closed && (item.gradient || item.object.background !== 'transparent') ? { ...item, object: { ...item.object, canvasFill: true } } : item);
+        const instStyle = latest.current.indicatorStyles?.[script.instanceId] as unknown as IndicatorStyleMap | undefined;
+        return [...projectCustomScriptPlots(script.result, script.instanceId, projection, instStyle), ...projectCustomScriptDrawingData(data, script.instanceId, projection)].map(item => item.kind === 'path' && item.object.closed && (item.gradient || item.object.background !== 'transparent') ? { ...item, object: { ...item.object, canvasFill: true } } : item);
       });
       for (const [pane, primitive] of customScriptFills.current) primitive.update(latest.current.indicatorsHidden ? [] : customScriptProjection.filter((item): item is Extract<ProjectedCustomScriptDrawing, { kind: 'path' }> => item.kind === 'path' && item.object.canvasFill === true && item.paneTop === paneOffsets[pane]));
       setCustomScriptDrawings(previous => previous.length === customScriptProjection.length && previous.every((old, i) => {
@@ -440,7 +441,7 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
               if (plot) {
                 // Engine payloads bake the plot color into every point; a Style-tab
                 // override must replace it, so drop per-point colors for that plot.
-                const override = styleForPlot(props.indicatorStyles?.[script.instanceId], plot.id);
+                const override = styleForPlot(latest.current.indicatorStyles?.[script.instanceId] as unknown as IndicatorStyleMap | undefined, plot.id);
                 series.setData(customScriptSeriesData(plot).map(point => {
                   const { color: plotColor, ...rest } = point;
                   return { ...(override?.color ? rest : point), time: toChartTime(point.time) };
@@ -586,13 +587,13 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
       return values.length ? { ...info, priceRange: { minValue: Math.min(info.priceRange.minValue, ...values), maxValue: Math.max(info.priceRange.maxValue, ...values) } } : info;
     } });
     entries.current = [{ series: base as ISeriesApi<SeriesType>, kind: 'main' }];
-    function addLine(kind: string, color: string, pane = 0, dashed = false, customPrecision?: number) {
+    function addLine(kind: string, color: string, pane = 0, dashed = false, customPrecision?: number, lineWidth: 1 | 2 | 3 | 4 = 1) {
       const pf = pane === 0
         ? symbolPriceFormat
         : customPrecision && customPrecision > 2
           ? { type: 'price' as const, precision: customPrecision, minMove: Number((10 ** -customPrecision).toFixed(customPrecision)) }
           : undefined;
-      const series = api.addSeries(LineSeries, { color, lineWidth: 1, lineStyle: dashed ? LineStyle.Dashed : LineStyle.Solid, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false, ...(pf ? { priceFormat: pf } : {}) }, pane);
+      const series = api.addSeries(LineSeries, { color, lineWidth, lineStyle: dashed ? LineStyle.Dashed : LineStyle.Solid, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false, ...(pf ? { priceFormat: pf } : {}) }, pane);
       entries.current.push({ series: series as ISeriesApi<SeriesType>, kind });
       return series;
     }
@@ -605,20 +606,22 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
     }
     for (const indicator of props.indicators) {
       const style = props.indicatorStyles?.[indicator];
-      if (indicator === 'SMA') addLine('SMA', style?.color ?? palette.sma);
-      if (indicator === 'EMA') addLine('EMA', style?.color ?? palette.blue);
-      if (indicator === 'BB') { addLine('bb-middle', style?.color ?? palette.bb, 0, true); addLine('bb-upper', style?.color ?? palette.bb); addLine('bb-lower', style?.color ?? palette.bb); }
+      const styledColor = (fallback: string) => style?.color ? withAlpha(style.color, style.opacity) : fallback;
+      const styledWidth = Math.max(1, Math.min(4, style?.lineWidth ?? 1)) as 1 | 2 | 3 | 4;
+      if (indicator === 'SMA') addLine('SMA', styledColor(palette.sma), 0, false, undefined, styledWidth);
+      if (indicator === 'EMA') addLine('EMA', styledColor(palette.blue), 0, false, undefined, styledWidth);
+      if (indicator === 'BB') { addLine('bb-middle', styledColor(palette.bb), 0, true, undefined, styledWidth); addLine('bb-upper', styledColor(palette.bb), 0, false, undefined, styledWidth); addLine('bb-lower', styledColor(palette.bb), 0, false, undefined, styledWidth); }
       if (indicator === 'RSI') {
-        const series = addLine('RSI', style?.color ?? palette.rsi, pane++);
+        const series = addLine('RSI', styledColor(palette.rsi), pane++, false, undefined, styledWidth);
         series.createPriceLine({ price: 70, color: palette.rsiBand, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false });
         series.createPriceLine({ price: 30, color: palette.rsiBand, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false });
       }
       if (indicator === 'MACD') {
         const macdPrec = Math.max(2, symbolPrecision);
         const macdFormat = { type: 'price' as const, precision: macdPrec, minMove: Number((10 ** -macdPrec).toFixed(macdPrec)) };
-        const histogram = api.addSeries(HistogramSeries, { priceLineVisible: false, lastValueVisible: false, priceFormat: macdFormat, ...(style?.color ? { color: style.opacity != null ? withAlpha(style.color, style.opacity) : style.color } : {}) }, pane);
+        const histogram = api.addSeries(HistogramSeries, { priceLineVisible: false, lastValueVisible: false, priceFormat: macdFormat, ...(style?.color ? { color: withAlpha(style.color, style.opacity) } : {}) }, pane);
         entries.current.push({ series: histogram as ISeriesApi<SeriesType>, kind: 'macd-histogram' });
-        addLine('macd-line', style?.color ?? palette.blue, pane, false, macdPrec); addLine('macd-signal', style?.color ?? palette.macdSignal, pane++, false, macdPrec);
+        addLine('macd-line', styledColor(palette.blue), pane, false, macdPrec, styledWidth); addLine('macd-signal', palette.macdSignal, pane++, false, macdPrec, styledWidth);
       }
     }
     customScriptAnchors.current.clear();

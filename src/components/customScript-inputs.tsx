@@ -2,6 +2,8 @@
 import { useState } from 'react';
 import type { CustomScriptInput, CustomScriptInputValue, CustomScriptInstance } from '@/lib/types';
 import { customScriptInputError, customScriptInputTime, CUSTOM_SCRIPT_SOURCES } from '@/lib/customScript-input-values';
+import { joinHexAlpha, splitHexAlpha } from '@/lib/indicator-style';
+import { ColorSwatch } from './color-picker';
 import { Modal } from './modal';
 
 // The Pine input renderer shared by the inputs dialog and the settings dialog.
@@ -15,8 +17,8 @@ export function CustomScriptInputControl({ input, value, onChange, values }: { i
   if (input.type === 'text_area') return <textarea {...attrs} value={String(value)} rows={3} maxLength={500} onChange={event => change(event.target.value)} />;
   if (input.type === 'time') return <input {...attrs} type="datetime-local" step={1} required value={customScriptInputTime(value)} onChange={event => change(event.target.value ? Date.parse(event.target.value + 'Z') : '')} />;
   if (input.type === 'color') {
-    const color = String(value), alpha = color.length === 9 ? parseInt(color.slice(7), 16) : 255;
-    return <span className="customScript-color-input"><input {...attrs} type="color" value={color.slice(0, 7)} onChange={event => change(event.target.value + (color.length === 9 ? color.slice(7) : ''))} /><input aria-label={input.name + ' opacity'} title="Opacity (%)" disabled={disabled} type="number" min={0} max={100} value={Math.round(alpha / 255 * 100)} onChange={event => { const opacity = Math.max(0, Math.min(100, Number(event.target.value))); change(color.slice(0, 7) + Math.round(opacity / 100 * 255).toString(16).padStart(2, '0')); }} /><span>%</span></span>;
+    const parsed = splitHexAlpha(value);
+    return <ColorSwatch ariaLabel={`Pick ${input.name} color`} disabled={disabled} value={{ color: parsed.color, opacity: parsed.opacity }} slots={{ opacity: true }} onChange={patch => { const encoded = joinHexAlpha(patch.color, patch.opacity ?? parsed.opacity); if (encoded) change(encoded); }} />;
   }
   const numeric = ['int', 'float', 'price'].includes(input.type);
   return <input {...attrs} type={numeric ? 'number' : 'text'} min={input.minval} max={input.maxval} step={input.step ?? (input.type === 'int' ? 1 : 'any')} required={numeric} value={String(value)} maxLength={500} placeholder={input.type === 'timeframe' ? 'Chart timeframe' : input.type === 'session' ? '0000-2359' : undefined} onChange={event => change(numeric && event.target.value !== '' ? Number(event.target.value) : event.target.value)} />;
@@ -36,8 +38,8 @@ export function CustomScriptInputsDialog({ instance, inputs, onSave, onClose }: 
     if (input.type === 'text_area') return <textarea {...attrs} value={String(value)} rows={3} maxLength={500} onChange={event => change(input.id, event.target.value)} />;
     if (input.type === 'time') return <input {...attrs} type="datetime-local" step={1} required value={customScriptInputTime(value)} onChange={event => change(input.id, event.target.value ? Date.parse(event.target.value + 'Z') : '')} />;
     if (input.type === 'color') {
-      const color = String(value), alpha = color.length === 9 ? parseInt(color.slice(7), 16) : 255;
-      return <span className="customScript-color-input"><input {...attrs} type="color" value={color.slice(0, 7)} onChange={event => change(input.id, event.target.value + (color.length === 9 ? color.slice(7) : ''))} /><input aria-label={input.name + ' opacity'} title="Opacity (%)" disabled={disabled} type="number" min={0} max={100} value={Math.round(alpha / 255 * 100)} onChange={event => { const opacity = Math.max(0, Math.min(100, Number(event.target.value))); change(input.id, color.slice(0, 7) + Math.round(opacity / 100 * 255).toString(16).padStart(2, '0')); }} /><span>%</span></span>;
+      const parsed = splitHexAlpha(value);
+      return <ColorSwatch ariaLabel={`Pick ${input.name} color`} disabled={disabled} value={{ color: parsed.color, opacity: parsed.opacity }} slots={{ opacity: true }} onChange={patch => { const encoded = joinHexAlpha(patch.color, patch.opacity ?? parsed.opacity); if (encoded) change(input.id, encoded); }} />;
     }
     const numeric = ['int', 'float', 'price'].includes(input.type);
     return <input {...attrs} type={numeric ? 'number' : 'text'} min={input.minval} max={input.maxval} step={input.step ?? (input.type === 'int' ? 1 : 'any')} required={numeric} value={String(value)} maxLength={500} placeholder={input.type === 'timeframe' ? 'Chart timeframe' : input.type === 'session' ? '0000-2359' : undefined} onChange={event => change(input.id, numeric && event.target.value !== '' ? Number(event.target.value) : event.target.value)} />;

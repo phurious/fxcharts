@@ -1,5 +1,6 @@
 import type { Candle, CustomScriptLabel, CustomScriptPlot, CustomScriptPlotPoint, CustomScriptResult } from './types';
 import type { CustomScriptProjection, ProjectedCustomScriptDrawing } from './customScript-drawings';
+import { styleForPlot, withAlpha, type IndicatorStyleMap } from './indicator-style';
 
 export const CUSTOM_SCRIPT_NATIVE_STYLES = new Set(['line', 'linebr', 'stepline', 'steplinebr', 'histogram', 'columns', 'bar', 'candle']);
 export function customScriptPlotVisible(plot: CustomScriptPlot) { const display = plot.display ?? 'all'; return display === 'all' || display.includes('pane'); }
@@ -21,7 +22,7 @@ export function customScriptSeriesData(plot: CustomScriptPlot) {
   // Normal lines/steps bridge na values; the *br variants retain whitespace gaps.
   return ['line', 'stepline'].includes(plot.style) ? plot.data.filter(p => p.value !== undefined) : plot.data;
 }
-export function projectCustomScriptPlots(result: CustomScriptResult, instanceId: string, projection: (forced: boolean) => CustomScriptProjection | null): ProjectedCustomScriptDrawing[] {
+export function projectCustomScriptPlots(result: CustomScriptResult, instanceId: string, projection: (forced: boolean) => CustomScriptProjection | null, instanceStyle?: IndicatorStyleMap): ProjectedCustomScriptDrawing[] {
   const output: ProjectedCustomScriptDrawing[] = [];
   const xy = (p: CustomScriptProjection, point: CustomScriptPlotPoint) => {
     const x = p.x(point.time * 1000, 'bar_time'), y = point.value === undefined ? null : p.y(point.value);
@@ -30,9 +31,12 @@ export function projectCustomScriptPlots(result: CustomScriptResult, instanceId:
   for (const plot of result.plots) {
     if (!customScriptPlotVisible(plot) || plot.style === 'barcolor') continue;
     const p = projection(!!plot.forceOverlay); if (!p) continue;
+    const override = styleForPlot(instanceStyle, plot.id);
+    const overrideColor = override?.color ? withAlpha(override.color, override.opacity) : undefined;
+    const width = override?.lineWidth ?? plot.width;
     const position = (suffix: string) => ({ key: instanceId + '/plot/' + plot.id + '/' + suffix, paneTop: p.paneTop, paneHeight: p.paneHeight, width: p.width });
     const path = (suffix: string, points: { x: number; y: number }[], background: string, color = 'transparent', closed = true, gradient?: Extract<ProjectedCustomScriptDrawing, { kind: 'path' }>['gradient']) => {
-      if (points.every(at => Number.isFinite(at.x) && Number.isFinite(at.y))) output.push({ ...position(suffix), kind: 'path', object: { background, color, width: plot.width, style: plot.lineStyle ?? 'solid', closed }, points, gradient });
+      if (points.every(at => Number.isFinite(at.x) && Number.isFinite(at.y))) output.push({ ...position(suffix), kind: 'path', object: { background, color, width, style: plot.lineStyle ?? 'solid', closed }, points, gradient });
     };
     if (plot.style === 'shape' || plot.style === 'char' || plot.style === 'circles' || plot.style === 'cross' || plot.style === 'stepline_diamond') {
       for (const [index, point] of plot.data.entries()) {
@@ -42,13 +46,14 @@ export function projectCustomScriptPlots(result: CustomScriptResult, instanceId:
         const y = loc === 'top' ? 16 : loc === 'bottom' ? p.paneHeight - 16 : loc === 'abovebar' ? (bar ? p.y(bar.high) : null) : loc === 'belowbar' ? (bar ? p.y(bar.low) : null) : p.y(point.value);
         if (y === null) continue;
         const shape = plot.style === 'circles' ? 'circle' : plot.style === 'cross' ? 'cross' : plot.style === 'stepline_diamond' ? 'diamond' : (point.shape ?? 'circle').replace(/^shape_/, '').replace(/^shape/, '').replace('arrow_up', 'arrowup').replace('arrow_down', 'arrowdown');
-        const object: CustomScriptLabel = { id: plot.id + '/' + index, xloc: 'bar_time', forceOverlay: !!plot.forceOverlay, x: point.time * 1000, y: point.value, yloc: 'price', color: plot.style === 'char' ? 'transparent' : point.color ?? plot.color, textColor: plot.style === 'char' ? point.color ?? plot.color : point.textColor ?? plot.color, text: point.text ?? '', tooltip: '', size: point.size ?? Math.max(3, plot.width * 2), style: 'style_' + shape, textAlign: 'center', fontFamily: 'inherit', bold: false, italic: false };
+        const resolvedColor = overrideColor ?? point.color ?? plot.color;
+        const object: CustomScriptLabel = { id: plot.id + '/' + index, xloc: 'bar_time', forceOverlay: !!plot.forceOverlay, x: point.time * 1000, y: point.value, yloc: 'price', color: plot.style === 'char' ? 'transparent' : resolvedColor, textColor: plot.style === 'char' ? resolvedColor : (overrideColor ?? point.textColor ?? plot.color), text: point.text ?? '', tooltip: '', size: point.size ?? Math.max(3, width * 2), style: 'style_' + shape, textAlign: 'center', fontFamily: 'inherit', bold: false, italic: false };
         output.push({ ...position('marker-' + index), kind: 'label', object, point: { x, y: y + (loc === 'abovebar' ? -12 : loc === 'belowbar' ? 12 : 0) } });
       }
       if (plot.style !== 'stepline_diamond') {
         if (plot.join) {
           const points = plot.data.map(at => xy(p, at)).filter((at): at is { x: number; y: number } => at !== null);
-          if (points.length > 1) path('joined', points, 'transparent', plot.color, false);
+          if (points.length > 1) path('joined', points, 'transparent', overrideColor ?? plot.color, false);
         }
         continue;
       }
@@ -64,7 +69,7 @@ export function projectCustomScriptPlots(result: CustomScriptResult, instanceId:
       }
     } else if (plot.style === 'hline') {
       const point = plot.data.findLast(at => at.value !== undefined), y = point?.value === undefined ? null : p.y(point.value);
-      if (y !== null) path('level', [{ x: 0, y }, { x: p.width, y }], 'transparent', point?.color ?? plot.color, false);
+      if (y !== null) path('level', [{ x: 0, y }, { x: p.width, y }], 'transparent', overrideColor ?? point?.color ?? plot.color, false);
     } else if (plot.style === 'fill') {
       const a = result.plots.find(at => at.id === plot.plot1), b = result.plots.find(at => at.id === plot.plot2);
       if (!a || !b) continue;
