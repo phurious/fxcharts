@@ -385,4 +385,151 @@ describe('Unbounded Pine indicator candles (>5000 bars), removable Volume, secon
     expect(splitHexAlpha('rgba(41, 98, 255, 0.5)')).toEqual({ color: '#2962ff', opacity: 0.5 });
     expect(joinHexAlpha('#2962ff', 0.5)).toBe('#2962ff80');
   });
+
+  it('formats indicator lengths after names, builds DataWindow groups, and saves/loads full multi-chart layouts with drawings & paneHeights without login', async () => {
+    const { formatCustomIndicatorTitle, formatTechnicalIndicatorTitle } = await import('../src/lib/indicator-style');
+    const { resolveIndicatorSettings } = await import('../src/lib/indicator-settings');
+    const { buildDataWindowGroups, preindexDataWindowSeries } = await import('../src/components/data-window');
+    const { applySavedLayoutToWorkspace, exportSavedLayoutJson, extractLayoutSnapshot, parseImportedLayoutJson } = await import('../src/lib/layout-storage');
+    const { arrangeCharts } = await import('../src/lib/layouts');
+    const { GET, POST, PUT, DELETE } = await import('../src/app/api/layouts/route');
+
+    const techSettings = resolveIndicatorSettings({ EMA: { period: 50 }, MACD: { fast: 12, slow: 26, signal: 9 } });
+    expect(formatTechnicalIndicatorTitle('EMA', techSettings)).toEqual({ name: 'EMA', lengths: '50', full: 'EMA 50' });
+    expect(formatTechnicalIndicatorTitle('MACD', techSettings)).toEqual({ name: 'MACD', lengths: '12, 26, 9', full: 'MACD 12, 26, 9' });
+
+    const customFmt = formatCustomIndicatorTitle(
+      { name: 'Zero-Lag MACD', inputs: { fast: 8, slow: 21, signal: 5, src: 'close', showHist: true, col: '#2962ff', hiddenLen: 99 } },
+      {
+        title: 'ZL MACD',
+        inputs: [
+          { id: 'fast', name: 'Fast', type: 'int', defval: 12 },
+          { id: 'slow', name: 'Slow', type: 'int', defval: 26 },
+          { id: 'signal', name: 'Signal', type: 'int', defval: 9 },
+          { id: 'src', name: 'Source', type: 'source', defval: 'close' },
+          { id: 'showHist', name: 'Show', type: 'bool', defval: true },
+          { id: 'col', name: 'Color', type: 'color', defval: '#2962ff' },
+          { id: 'hiddenLen', name: 'Hidden', type: 'int', defval: 99, display: 'none' },
+        ],
+      },
+    );
+    expect(customFmt).toEqual({ name: 'ZL MACD', lengths: '8, 21, 5', full: 'ZL MACD 8, 21, 5' });
+
+    const candles = Array.from({ length: 30 }, (_, i) => {
+      const c = Number((1.08 + i * 0.0002).toFixed(5));
+      return { time: 1_796_100_000 + i * 60, open: Number((c - 0.0001).toFixed(5)), high: Number((c + 0.0002).toFixed(5)), low: Number((c - 0.0002).toFixed(5)), close: c, volume: 120 + i };
+    });
+    const customInstance = {
+      id: 'inst-hma-1',
+      scriptId: 'hma',
+      name: 'Hull MA',
+      source: '//@version=6\nindicator("HMA", overlay=true)\nplot(close)',
+      inputs: { length: 14 },
+      style: { plot_0: { color: '#bf2945', lineWidth: 2 } },
+      color: '#bf2945',
+    };
+    const customState = [{
+      id: 'inst-hma-1',
+      loading: false,
+      error: null,
+      result: {
+        title: 'HMA',
+        overlay: true,
+        bars: candles.length,
+        inputs: [{ id: 'length', name: 'Length', type: 'int', defval: 9 }],
+        plots: [
+          { id: 'plot_0', title: 'HMA', style: 'line' as const, color: '#2962ff', width: 1, data: candles.map(b => ({ time: b.time, value: b.close })) },
+          { id: 'plot_sig', title: 'Cross', style: 'shape' as const, color: '#22c55e', width: 1, data: [{ time: candles.at(-1)!.time, value: 1 }] },
+        ],
+      },
+    }];
+    const indexed = preindexDataWindowSeries(candles, ['EMA', 'RSI'], { EMA: { period: 10 }, RSI: { period: 14 } }, customState, null);
+    const groups = buildDataWindowGroups({
+      bar: candles.at(-1)!,
+      symbol: 'oanda:EUR/USD',
+      showVolume: true,
+      indicators: ['EMA', 'RSI'],
+      indicatorSettings: { EMA: { period: 10 }, RSI: { period: 14 } },
+      customIndicators: [customInstance],
+      customScript: customState,
+      vhatkar: null,
+      vhatkarSettings: { targetLines: 60, proximityATRMultiple: 5 },
+      indexed,
+    });
+    expect(groups.map(g => g.id)).toEqual(['volume', 'tech:EMA', 'custom:inst-hma-1', 'tech:RSI']);
+    const hmaGroup = groups.find(g => g.id === 'custom:inst-hma-1')!;
+    expect(hmaGroup.rows[0].label).toBe('HMA 14');
+    expect(hmaGroup.rows[0].color).toBe('#bf2945');
+    expect(hmaGroup.rows[0].value).toBe(candles.at(-1)!.close.toFixed(5));
+    expect(hmaGroup.rows[1].label).toBe('HMA 14 · Cross');
+    expect(hmaGroup.rows[1].value).toBe('1');
+
+    // Multi-chart layout persistence without login on LAN HTTP
+    const twoChartWs = arrangeCharts(
+      {
+        ...DEFAULT_WORKSPACE,
+        mode: 'live',
+        symbol: 'oanda:EUR/USD',
+        indicators: ['EMA', 'RSI'],
+        customIndicators: [customInstance],
+        paneHeights: { 'tech:RSI': 212 },
+        indicatorsFolded: true,
+        drawings: [{
+          id: 'draw-trend-1',
+          type: 'trend',
+          symbol: 'oanda:EUR/USD',
+          color: '#bf2945',
+          points: [
+            { time: candles[5].time, price: candles[5].low },
+            { time: candles[20].time, price: candles[20].high },
+          ],
+        }],
+      },
+      'two-columns',
+    );
+    const uniqueLayoutName = 'FX Dual Setup ' + Date.now();
+    const snapshot = extractLayoutSnapshot(twoChartWs);
+    const createRes = await POST(new Request('http://192.168.2.23:8086/api/layouts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Host: '192.168.2.23:8086', Origin: 'http://192.168.2.23:8086' },
+      body: JSON.stringify({ name: uniqueLayoutName, config: twoChartWs.multiChart, snapshot }),
+    }));
+    expect(createRes.status).toBe(201);
+    const created = (await createRes.json() as { layout: import('../src/lib/types').SavedChartLayout }).layout;
+    expect(created.config.arrangement).toBe('two-columns');
+    expect(created.config.charts[1].symbol).toBe('oanda:GBP/USD');
+    expect(created.config.charts[0].paneHeights).toEqual({ 'tech:RSI': 212 });
+    expect(created.config.charts[0].indicatorsFolded).toBe(true);
+    expect(created.snapshot?.drawings).toHaveLength(1);
+
+    // JSON export/import round-trip
+    const imported = parseImportedLayoutJson(exportSavedLayoutJson(created));
+    expect(imported.name).toBe(uniqueLayoutName);
+    expect(imported.snapshot?.drawings).toHaveLength(1);
+
+    // Apply layout back onto a clean single-chart workspace
+    const applied = applySavedLayoutToWorkspace(DEFAULT_WORKSPACE, created);
+    expect(applied.multiChart?.arrangement).toBe('two-columns');
+    expect(applied.multiChart?.charts[0].customIndicators?.[0].color).toBe('#bf2945');
+    expect(applied.drawings).toHaveLength(1);
+    expect(applied.drawings?.[0].color).toBe('#bf2945');
+
+    // Update & cleanup via PUT / GET / DELETE
+    const updateRes = await PUT(new Request(`http://192.168.2.23:8086/api/layouts?id=${encodeURIComponent(created.id)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Host: '192.168.2.23:8086', Origin: 'http://192.168.2.23:8086' },
+      body: JSON.stringify({ name: uniqueLayoutName, config: created.config, snapshot: { ...snapshot, drawings: [] } }),
+    }));
+    expect(updateRes.status).toBe(200);
+    const listRes = await GET(new Request('http://192.168.2.23:8086/api/layouts', { headers: { Host: '192.168.2.23:8086' } }));
+    expect(listRes.status).toBe(200);
+    const listed = (await listRes.json() as { layouts: import('../src/lib/types').SavedChartLayout[] }).layouts;
+    expect(listed.find(l => l.id === created.id)?.snapshot?.drawings).toHaveLength(0);
+
+    const delRes = await DELETE(new Request(`http://192.168.2.23:8086/api/layouts?id=${encodeURIComponent(created.id)}`, {
+      method: 'DELETE',
+      headers: { Host: '192.168.2.23:8086', Origin: 'http://192.168.2.23:8086' },
+    }));
+    expect(delRes.status).toBe(200);
+  });
 });

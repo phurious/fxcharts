@@ -63,6 +63,13 @@ type Props = {
   cursorMode?: CursorMode; snapToIndicators?: boolean; theme?: 'light' | 'dark'; indicatorsHidden?: boolean; positionsHidden?: boolean;
   chartId?: string; layoutId?: string; drawingSync?: 'symbol' | 'chart';
   valuesOnLongPress?: boolean;
+  paneHeights?: Record<string, number>;
+  activePaneOwnerKeys?: string[];
+  onPaneHeightsChange?: (heights: Record<string, number>) => void;
+  dataWindowActive?: boolean;
+  dataWindowSticky?: boolean;
+  onDataWindowChange?: (state: { active: boolean; sticky: boolean; point?: { x: number; y: number } }) => void;
+  onDataWindowMove?: (point: { x: number; y: number }) => void;
   replaySelecting?: boolean; onReplaySelect?: (time: number) => void;
   onNeedHistory?: () => Promise<unknown>;
   candleCountdown?: boolean;
@@ -160,7 +167,9 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
   const vhatkarProjectionKey = useRef<{ result: VhatkarResult; key: string } | null>(null);
   const [pointer, setPointer] = useState<{ x: number; y: number; trail: { x: number; y: number }[] } | null>(null);
   const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [pressValue, setPressValue] = useState<{ x: number; y: number; candle: Candle } | null>(null);
+  const paneHeightsRef = useRef<Map<string, number>>(new Map(Object.entries(props.paneHeights ?? {})));
+  const dataWindowStateRef = useRef<{ active: boolean; sticky: boolean }>({ active: Boolean(props.dataWindowActive), sticky: Boolean(props.dataWindowSticky) });
+  dataWindowStateRef.current = { active: Boolean(props.dataWindowActive), sticky: Boolean(props.dataWindowSticky) };
   const [replayCursor, setReplayCursor] = useState<{ x: number; time: number } | null>(null);
   const [lockedCursorX, setLockedCursorX] = useState<number | null>(null);
   const toChartTime = (time: number) => chartTimestamp(time, latest.current.timezone) as UTCTimestamp;
@@ -342,7 +351,8 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
   }
   function cancelDrawing() {
     pending.current = []; placement.current = null; brush.current = null; brushPixels.current = []; preview.current = null; drawingPointer.current = null; zoomStart.current = null; temporary.current = null; draft.current = null; dragging.current = null;
-    if (pressTimer.current) clearTimeout(pressTimer.current); setPressValue(null);
+    if (pressTimer.current) { clearTimeout(pressTimer.current); pressTimer.current = null; }
+    if (dataWindowStateRef.current.active && !dataWindowStateRef.current.sticky) latest.current.onDataWindowChange?.({ active: false, sticky: false });
     if (capture.current !== null && container.current?.hasPointerCapture(capture.current)) container.current.releasePointerCapture(capture.current);
     capture.current = null; setGhost(null); setTemporaryShape(null); redraw();
   }
@@ -434,7 +444,12 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
           case 'RSI': series.setData(line(rsi(close, inputs.RSI.period))); break;
           case 'macd-line': series.setData(line(m!.line)); break;
           case 'macd-signal': series.setData(line(m!.signal)); break;
-          case 'macd-histogram': series.setData(m!.histogram.map(p => ({ ...p, time: toChartTime(p.time), color: p.value >= 0 ? latest.current.__palette!.macdUp : latest.current.__palette!.macdDown }))); break;
+          case 'macd-histogram': {
+            const histStyle = latest.current.indicatorStyles?.['MACD:hist'];
+            const histColor = histStyle?.color ? withAlpha(histStyle.color, histStyle.opacity) : undefined;
+            series.setData(m!.histogram.map(p => ({ ...p, time: toChartTime(p.time), color: histColor ?? (p.value >= 0 ? latest.current.__palette!.macdUp : latest.current.__palette!.macdDown) })));
+            break;
+          }
           default: {
             for (const script of latest.current.customPlots ?? []) {
               const plot = script.result.plots.find(plot => kind === 'customScript/' + script.instanceId + '/' + plot.id);
@@ -535,12 +550,27 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
 
   const indicatorKey = props.indicators.join(',');
   const preservedView = useRef<{ context: string; range: import('lightweight-charts').LogicalRange | null } | null>(null);
-  const viewContext = JSON.stringify([props.symbol, props.interval, props.chartType, indicatorKey, props.showVolume, props.showGrid, props.volumeOverlay, props.timezone, props.referenceGold, props.referenceTetherGold, props.chartStyleSettings, props.theme]);
+  const viewContext = JSON.stringify([props.symbol, props.interval, props.chartType, props.timezone, props.referenceGold, props.referenceTetherGold, props.chartStyleSettings]);
   const palette = chartPalette(props.theme);
   const indicatorInputsKey = JSON.stringify(props.indicatorSettings ?? {});
   const chartSettingsKey = JSON.stringify(props.chartStyleSettings ?? {});
   const indicatorStylesKey = JSON.stringify(props.indicatorStyles ?? {});
-  const customScriptKey = JSON.stringify([(props.indicatorStyles ?? {}), (props.customPlots ?? []).map(script => [script.instanceId, script.result.overlay, script.result.plots.map(plot => [plot.id, plot.style, plot.color, plot.width, plot.display, plot.forceOverlay, plot.histbase, plot.trackprice, plot.lineStyle])])]);
+  const incomingPaneHeightsKey = JSON.stringify(props.paneHeights ?? {});
+  const activeOwnersKey = JSON.stringify(props.activePaneOwnerKeys ?? []);
+  useEffect(() => {
+    if (!props.paneHeights) return;
+    for (const [k, v] of Object.entries(props.paneHeights)) {
+      if (Number.isFinite(v) && v >= 28) paneHeightsRef.current.set(k, v);
+    }
+  }, [incomingPaneHeightsKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!props.activePaneOwnerKeys) return;
+    const keep = new Set(props.activePaneOwnerKeys);
+    for (const key of [...paneHeightsRef.current.keys()]) {
+      if (!keep.has(key)) paneHeightsRef.current.delete(key);
+    }
+  }, [activeOwnersKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const customScriptKey = JSON.stringify([indicatorStylesKey, (props.customPlots ?? []).map(script => [script.instanceId, script.result.overlay, script.result.plots.map(plot => [plot.id, plot.style, plot.color, plot.width, plot.display, plot.forceOverlay, plot.histbase, plot.trackprice, plot.lineStyle])])]);
   useEffect(() => {
     if (!container.current) return;
     initialized.current = false;
@@ -598,8 +628,10 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
       return series;
     }
     let pane = 1;
+    const paneKeys: string[] = [];
     if (props.showVolume) {
       const overlay = props.volumeOverlay !== false;
+      if (!overlay) paneKeys.push('volume');
       const volume = api.addSeries(HistogramSeries, { priceFormat: { type: 'volume' }, priceLineVisible: false, lastValueVisible: false, ...(overlay ? { priceScaleId: 'volume-overlay' } : {}) }, overlay ? 0 : pane++);
       if (overlay) volume.priceScale().applyOptions({ scaleMargins: { top: props.referenceGold && props.interval === '5' ? .83 : .75, bottom: 0 } });
       entries.current.push({ series: volume as ISeriesApi<SeriesType>, kind: 'volume' });
@@ -610,24 +642,39 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
       const styledWidth = Math.max(1, Math.min(4, style?.lineWidth ?? 1)) as 1 | 2 | 3 | 4;
       if (indicator === 'SMA') addLine('SMA', styledColor(palette.sma), 0, false, undefined, styledWidth);
       if (indicator === 'EMA') addLine('EMA', styledColor(palette.blue), 0, false, undefined, styledWidth);
-      if (indicator === 'BB') { addLine('bb-middle', styledColor(palette.bb), 0, true, undefined, styledWidth); addLine('bb-upper', styledColor(palette.bb), 0, false, undefined, styledWidth); addLine('bb-lower', styledColor(palette.bb), 0, false, undefined, styledWidth); }
+      if (indicator === 'BB') {
+        const bandStyle = props.indicatorStyles?.['BB:bands'];
+        const bandColor = bandStyle?.color ? withAlpha(bandStyle.color, bandStyle.opacity) : styledColor(palette.bb);
+        const bandWidth = Math.max(1, Math.min(4, bandStyle?.lineWidth ?? styledWidth)) as 1 | 2 | 3 | 4;
+        addLine('bb-middle', styledColor(palette.bb), 0, true, undefined, styledWidth);
+        addLine('bb-upper', bandColor, 0, false, undefined, bandWidth);
+        addLine('bb-lower', bandColor, 0, false, undefined, bandWidth);
+      }
       if (indicator === 'RSI') {
+        paneKeys.push('tech:RSI');
         const series = addLine('RSI', styledColor(palette.rsi), pane++, false, undefined, styledWidth);
         series.createPriceLine({ price: 70, color: palette.rsiBand, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false });
         series.createPriceLine({ price: 30, color: palette.rsiBand, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false });
       }
       if (indicator === 'MACD') {
+        paneKeys.push('tech:MACD');
         const macdPrec = Math.max(2, symbolPrecision);
         const macdFormat = { type: 'price' as const, precision: macdPrec, minMove: Number((10 ** -macdPrec).toFixed(macdPrec)) };
-        const histogram = api.addSeries(HistogramSeries, { priceLineVisible: false, lastValueVisible: false, priceFormat: macdFormat, ...(style?.color ? { color: withAlpha(style.color, style.opacity) } : {}) }, pane);
+        const histStyle = props.indicatorStyles?.['MACD:hist'];
+        const sigStyle = props.indicatorStyles?.['MACD:signal'];
+        const sigColor = sigStyle?.color ? withAlpha(sigStyle.color, sigStyle.opacity) : palette.macdSignal;
+        const sigWidth = Math.max(1, Math.min(4, sigStyle?.lineWidth ?? 1)) as 1 | 2 | 3 | 4;
+        const histogram = api.addSeries(HistogramSeries, { priceLineVisible: false, lastValueVisible: false, priceFormat: macdFormat, ...(histStyle?.color ? { color: withAlpha(histStyle.color, histStyle.opacity) } : {}) }, pane);
         entries.current.push({ series: histogram as ISeriesApi<SeriesType>, kind: 'macd-histogram' });
-        addLine('macd-line', styledColor(palette.blue), pane, false, macdPrec, styledWidth); addLine('macd-signal', palette.macdSignal, pane++, false, macdPrec, styledWidth);
+        addLine('macd-line', styledColor(palette.blue), pane, false, macdPrec, styledWidth);
+        addLine('macd-signal', sigColor, pane++, false, macdPrec, sigWidth);
       }
     }
     customScriptAnchors.current.clear();
     customScriptFills.current.clear();
     for (const script of props.customPlots ?? []) {
       const instanceStyle = props.indicatorStyles?.[script.instanceId];
+      if (!script.result.overlay) paneKeys.push('script:' + script.instanceId);
       const targetPane = script.result.overlay ? 0 : pane++;
       const anchorOptions = { color: 'transparent', lineVisible: false, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false, visible: !props.indicatorsHidden };
       const anchor = api.addSeries(LineSeries, anchorOptions, targetPane);
@@ -665,7 +712,45 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
         entries.current.push({ series: series as ISeriesApi<SeriesType>, kind: 'customScript/' + script.instanceId + '/' + plot.id });
       }
     }
-    for (const panel of api.panes().slice(1)) panel.setHeight(88);
+    const allPanes = api.panes();
+    if (allPanes.length > 1 && paneKeys.length === allPanes.length - 1) {
+      const containerH = container.current.clientHeight || 600;
+      const availH = Math.max(200, containerH - 26 - paneKeys.length);
+      const defaultSubH = Math.round(Math.max(115, Math.min(155, availH * 0.2)));
+      const rawSubHeights = paneKeys.map(key => {
+        const saved = paneHeightsRef.current.get(key) ?? props.paneHeights?.[key];
+        return saved && Number.isFinite(saved) && saved >= 36 ? saved : defaultSubH;
+      });
+      const minMainH = Math.max(145, Math.round(availH * 0.26));
+      const sumSub = rawSubHeights.reduce((a, b) => a + b, 0);
+      const factor = sumSub > availH - minMainH && sumSub > 0 ? Math.max(0.2, (availH - minMainH) / sumSub) : 1;
+      const finalSubHeights = rawSubHeights.map(h => Math.max(36, Math.round(h * factor)));
+      const mainH = Math.max(minMainH, availH - finalSubHeights.reduce((a, b) => a + b, 0));
+      allPanes[0].setStretchFactor(mainH);
+      for (let i = 0; i < finalSubHeights.length; i++) {
+        allPanes[i + 1].setStretchFactor(finalSubHeights[i]);
+        if (!paneHeightsRef.current.has(paneKeys[i])) paneHeightsRef.current.set(paneKeys[i], finalSubHeights[i]);
+      }
+      api.applyOptions({});
+    }
+    const snapshotLivePaneHeights = (emitChange: boolean) => {
+      const livePanes = api.panes();
+      if (livePanes.length <= 1 || !container.current || container.current.clientHeight < 120) return;
+      let changed = false;
+      for (let i = 0; i < paneKeys.length && i + 1 < livePanes.length; i++) {
+        const h = Math.round(livePanes[i + 1].getHeight());
+        if (Number.isFinite(h) && h >= 28) {
+          const prev = paneHeightsRef.current.get(paneKeys[i]);
+          if (prev === undefined || Math.abs(prev - h) >= 2) {
+            paneHeightsRef.current.set(paneKeys[i], h);
+            changed = true;
+          }
+        }
+      }
+      if (emitChange && changed && latest.current.onPaneHeightsChange) {
+        latest.current.onPaneHeightsChange(Object.fromEntries(paneHeightsRef.current));
+      }
+    };
     const onClick = (event: { point?: { x: number; y: number }; paneIndex?: number }) => {
       const p = latest.current;
       if (p.replaySelecting) {
@@ -706,6 +791,7 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
         finally { syncing.current = false; }
       }
       reportCrosshair(candle, 'pointer');
+      if (event.point && dataWindowStateRef.current.active) p.onDataWindowMove?.(event.point);
       p.onCrosshairTime?.(candle?.sourceEndTime ?? candle?.sourceTime ?? candle?.time ?? null);
     };
     api.subscribeCrosshairMove(onMove);
@@ -729,11 +815,17 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
     const onPointerDown = (event: PointerEvent) => {
       if (event.button === 0 && event.isPrimary) {
         pointerStart = { x: event.clientX, y: event.clientY };
-        if (latest.current.tool === 'cursor' && !latest.current.replaySelecting && latest.current.valuesOnLongPress !== false) {
+        if (latest.current.tool === 'cursor' && !latest.current.replaySelecting && latest.current.valuesOnLongPress !== false && !dataWindowStateRef.current.active && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) {
           if (pressTimer.current) clearTimeout(pressTimer.current);
-          const bounds = element.getBoundingClientRect(), x = event.clientX - bounds.left, y = event.clientY - bounds.top, point = anchor(x, y);
-          const candle = point ? candleAtTime(latest.current.candles, point.time) : null;
-          if (candle) pressTimer.current = setTimeout(() => setPressValue({ x: Math.max(3, Math.min(x + 12, element.clientWidth - 170)), y: Math.max(3, Math.min(y + 12, element.clientHeight - 150)), candle }), 500);
+          const bounds = element.getBoundingClientRect(), x = event.clientX - bounds.left, y = event.clientY - bounds.top;
+          pressTimer.current = setTimeout(() => {
+            pressTimer.current = null;
+            const logical = coordinateLogical(api.timeScale(), x);
+            const data = latest.current.candles;
+            const candle = logical === null || !data.length ? null : data[Math.max(0, Math.min(data.length - 1, Math.round(logical)))] ?? null;
+            if (candle) reportCrosshair(candle, 'pointer');
+            latest.current.onDataWindowChange?.({ active: true, sticky: false, point: { x, y } });
+          }, 500);
         }
         if (latest.current.tool === 'brush' || latest.current.tool === 'highlighter') {
           const bounds = element.getBoundingClientRect(), point = anchor(event.clientX - bounds.left, event.clientY - bounds.top);
@@ -748,6 +840,10 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
       }
     };
     const onPointerMove = (event: PointerEvent) => {
+      if (dataWindowStateRef.current.active) {
+        const bounds = element.getBoundingClientRect();
+        latest.current.onDataWindowMove?.({ x: event.clientX - bounds.left, y: event.clientY - bounds.top });
+      }
       if (latest.current.replaySelecting) {
         const bounds = element.getBoundingClientRect(), x = event.clientX - bounds.left, y = event.clientY - bounds.top;
         const logical = coordinateLogical(api.timeScale(), x);
@@ -756,7 +852,7 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
         setReplayCursor(candle && center !== null && x >= 0 && x <= api.timeScale().width() && y >= 0 && y <= api.panes()[0].getHeight() ? { x: center, time: candle.sourceEndTime ?? candle.sourceTime ?? candle.time } : null);
         return;
       }
-      if (pointerStart && Math.abs(event.clientX - pointerStart.x) + Math.abs(event.clientY - pointerStart.y) > 5) { if (pressTimer.current) clearTimeout(pressTimer.current); setPressValue(null); }
+      if (pointerStart && Math.hypot(event.clientX - pointerStart.x, event.clientY - pointerStart.y) > 4) { if (pressTimer.current) { clearTimeout(pressTimer.current); pressTimer.current = null; } }
       if (latest.current.tool === 'cursor' && ['dot', 'demonstration', 'magic'].includes(latest.current.cursorMode ?? 'cross')) {
         const bounds = element.getBoundingClientRect(), p = { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
         setPointer(old => ({ ...p, trail: [...(old?.trail ?? []).slice(-14), p] }));
@@ -787,7 +883,7 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
       redraw();
     };
     const onPointerUp = (event: PointerEvent) => {
-      if (pressTimer.current) clearTimeout(pressTimer.current); setPressValue(null);
+      if (pressTimer.current) { clearTimeout(pressTimer.current); pressTimer.current = null; }
       const start = pointerStart; pointerStart = null;
       if (placement.current) {
         const intent = placement.current; placement.current = null;
@@ -833,16 +929,47 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
       // and work for both mouse clicks and real touch taps.
       onClick({ point: { x, y }, paneIndex: 0 });
     };
+    const onMouseDownCapture = (event: MouseEvent) => {
+      if (event.button !== 1) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (pressTimer.current) { clearTimeout(pressTimer.current); pressTimer.current = null; }
+      const bounds = element.getBoundingClientRect();
+      const point = { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
+      const nextActive = !dataWindowStateRef.current.active;
+      if (nextActive) {
+        const logical = coordinateLogical(api.timeScale(), point.x);
+        const data = latest.current.candles;
+        const candle = logical === null || !data.length ? null : data[Math.max(0, Math.min(data.length - 1, Math.round(logical)))] ?? null;
+        if (candle) reportCrosshair(candle, 'pointer');
+      }
+      latest.current.onDataWindowChange?.({ active: nextActive, sticky: nextActive, point });
+    };
+    const onAuxClick = (event: MouseEvent) => {
+      if (event.button === 1) event.preventDefault();
+    };
+    const onWindowPointerUp = (event: PointerEvent) => {
+      snapshotLivePaneHeights(true);
+      if (event.button === 0) {
+        if (pressTimer.current) { clearTimeout(pressTimer.current); pressTimer.current = null; }
+        if (dataWindowStateRef.current.active && !dataWindowStateRef.current.sticky) {
+          latest.current.onDataWindowChange?.({ active: false, sticky: false });
+        }
+      }
+    };
     element.addEventListener('pointerdown', markHistoryInteraction, { passive: true, capture: true });
     element.addEventListener('pointermove', markHistoryInteraction, { passive: true, capture: true });
     element.addEventListener('wheel', markHistoryInteraction, { passive: true, capture: true });
+    element.addEventListener('mousedown', onMouseDownCapture, { capture: true });
+    element.addEventListener('auxclick', onAuxClick);
     element.addEventListener('pointerdown', onPointerDown, { passive: true });
     element.addEventListener('pointerup', onPointerUp, { passive: true });
     element.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('pointerup', onWindowPointerUp, { passive: true });
     const cancelPointer = () => { pointerStart = null; cancelDrawing(); };
     element.addEventListener('pointercancel', cancelPointer);
     const onDoubleClick = () => finishDrawing();
-    const onPointerLeave = () => { setReplayCursor(null); setPointer(null); if (pressTimer.current) clearTimeout(pressTimer.current); setPressValue(null); if (latest.current.tool !== 'cursor' && capture.current === null) { drawingPointer.current = null; previewDrawing(null); } };
+    const onPointerLeave = () => { setReplayCursor(null); setPointer(null); if (pressTimer.current && !dataWindowStateRef.current.active) { clearTimeout(pressTimer.current); pressTimer.current = null; } if (latest.current.tool !== 'cursor' && capture.current === null) { drawingPointer.current = null; previewDrawing(null); } };
     element.addEventListener('dblclick', onDoubleClick);
     element.addEventListener('pointerleave', onPointerLeave);
     element.addEventListener('wheel', redraw, { passive: true });
@@ -850,14 +977,18 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
     applyStrategyMarkers();
     if (preservedView.current?.context === viewContext && preservedView.current.range) api.timeScale().setVisibleLogicalRange(preservedView.current.range);
     return () => {
+      snapshotLivePaneHeights(false);
       observer.disconnect();
       if (pressTimer.current) clearTimeout(pressTimer.current);
       element.removeEventListener('pointerdown', markHistoryInteraction, true);
       element.removeEventListener('pointermove', markHistoryInteraction, true);
       element.removeEventListener('wheel', markHistoryInteraction, true);
+      element.removeEventListener('mousedown', onMouseDownCapture, true);
+      element.removeEventListener('auxclick', onAuxClick);
       element.removeEventListener('pointerdown', onPointerDown);
       element.removeEventListener('pointerup', onPointerUp);
       element.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onWindowPointerUp);
       element.removeEventListener('pointercancel', cancelPointer);
       element.removeEventListener('dblclick', onDoubleClick);
       element.removeEventListener('pointerleave', onPointerLeave);
@@ -894,20 +1025,44 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
     return () => { if (main.current === series) for (const line of lines) series?.removePriceLine(line); };
   }, [props.paperAccount, props.positionsHidden, props.symbol, props.interval, props.chartType, indicatorKey, customScriptKey, props.showVolume, props.showGrid, props.volumeOverlay, props.timezone, props.referenceGold, props.referenceTetherGold]);
   useEffect(() => {
+    const pal = chartPalette(props.theme);
     const visible = props.tool === 'cursor' && !props.replaySelecting && (props.cursorMode ?? 'cross') === 'cross';
-    chart.current?.applyOptions({ crosshair: { vertLine: { visible, labelVisible: visible }, horzLine: { visible, labelVisible: visible } } });
+    const selecting = props.tool === 'cursor' && !props.replaySelecting && !(props.dataWindowActive && !props.dataWindowSticky);
+    if (props.dataWindowActive) {
+      chart.current?.applyOptions({
+        crosshair: {
+          mode: CrosshairMode.Magnet,
+          vertLine: { visible: true, color: '#555555', width: 1, style: LineStyle.LargeDashed, labelVisible: true, labelBackgroundColor: pal.crosshairLabel },
+          horzLine: { visible: false, labelVisible: false },
+        },
+        handleScale: props.dataWindowSticky
+          ? { axisPressedMouseMove: { time: true, price: true }, mouseWheel: true, pinch: true, axisDoubleClickReset: true }
+          : { axisPressedMouseMove: { time: false, price: false }, mouseWheel: false, pinch: false, axisDoubleClickReset: false },
+        handleScroll: { mouseWheel: Boolean(props.dataWindowSticky), pressedMouseMove: selecting, horzTouchDrag: selecting, vertTouchDrag: selecting },
+      });
+    } else {
+      chart.current?.applyOptions({
+        crosshair: {
+          mode: CrosshairMode.Normal,
+          vertLine: { visible, color: pal.crosshair, width: 1, style: LineStyle.Dashed, labelVisible: visible, labelBackgroundColor: pal.crosshairLabel },
+          horzLine: { visible, color: pal.crosshair, width: 1, style: LineStyle.Dashed, labelVisible: visible, labelBackgroundColor: pal.crosshairLabel },
+        },
+        handleScale: { axisPressedMouseMove: { time: true, price: true }, mouseWheel: true, pinch: true, axisDoubleClickReset: true },
+        handleScroll: { mouseWheel: true, pressedMouseMove: selecting, horzTouchDrag: selecting, vertTouchDrag: selecting },
+      });
+    }
     setPointer(null);
     for (const { series, kind } of entries.current) if (kind !== 'main') series.applyOptions({ visible: !props.indicatorsHidden });
     for (const anchor of customScriptAnchors.current.values()) { anchor.series.applyOptions({ visible: !props.indicatorsHidden }); anchor.overlaySeries.applyOptions({ visible: !props.indicatorsHidden }); }
-  }, [props.cursorMode, props.tool, props.replaySelecting, props.indicatorsHidden, props.symbol, props.interval, indicatorKey, customScriptKey, props.chartType, props.showVolume, props.showGrid, props.volumeOverlay, props.timezone, props.referenceGold, props.referenceTetherGold]);
+  }, [props.dataWindowActive, props.dataWindowSticky, props.theme, props.cursorMode, props.tool, props.replaySelecting, props.indicatorsHidden, props.symbol, props.interval, indicatorKey, customScriptKey, props.chartType, props.showVolume, props.showGrid, props.volumeOverlay, props.timezone, props.referenceGold, props.referenceTetherGold]);
   useEffect(() => { redraw(); }, [props.reservedTopSpace]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     pending.current = []; placement.current = null; brush.current = null; brushPixels.current = []; preview.current = null; drawingPointer.current = null; zoomStart.current = null; setGhost(null);
     if (props.tool !== 'cursor') { temporary.current = null; setTemporaryShape(null); }
     setReplayCursor(null);
-    const selecting = props.tool === 'cursor' && !props.replaySelecting;
+    const selecting = props.tool === 'cursor' && !props.replaySelecting && !(props.dataWindowActive && !props.dataWindowSticky);
     chart.current?.applyOptions({ handleScroll: { pressedMouseMove: selecting, horzTouchDrag: selecting, vertTouchDrag: selecting } });
-  }, [props.tool, props.replaySelecting, props.symbol, props.interval, props.chartType, indicatorKey, customScriptKey, props.showVolume, props.showGrid, props.volumeOverlay, props.timezone, props.referenceGold, props.referenceTetherGold]);
+  }, [props.dataWindowActive, props.dataWindowSticky, props.tool, props.replaySelecting, props.symbol, props.interval, props.chartType, indicatorKey, customScriptKey, props.showVolume, props.showGrid, props.volumeOverlay, props.timezone, props.referenceGold, props.referenceTetherGold]);
   async function captureImage(maxWidth=Infinity) {
     const canvas = chart.current?.takeScreenshot(); if(!canvas)return null;
     for (const overlay of [customScriptSvg.current, indicatorSvg.current, svg.current]) if (overlay) {
@@ -1109,7 +1264,6 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
       </svg>}
     </>}
     {props.showVolume && !props.indicatorsHidden && props.volumeOverlay !== false && volumeBadge && <span className={`volume-axis-badge ${props.candles.at(-1) && props.candles.at(-1)!.close < props.candles.at(-1)!.open ? 'negative-volume' : ''}`} style={{ top: volumeBadge.y - 9 }}>{volumeBadge.value}</span>}
-    {pressValue && props.valuesOnLongPress !== false && <div className="chart-values-tooltip" data-testid="chart-values-tooltip" style={{ left: pressValue.x, top: pressValue.y }}><strong>{chartTime(pressValue.candle.sourceTime ?? pressValue.candle.time, props.timezone ?? 'UTC', true)}</strong>{(['open', 'high', 'low', 'close'] as const).map(key => <span key={key}>{key}<b>{formatInstrumentPrice(props.symbol, pressValue.candle[key])}</b></span>)}<span>Volume<b>{compact(pressValue.candle.volume)}</b></span></div>}
     {!props.candles.length && <div className="chart-empty">{props.emptyMessage ?? <><span className="spinner" />Loading chart data…</>}</div>}
   </div>;
 }));

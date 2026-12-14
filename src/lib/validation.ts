@@ -1,4 +1,4 @@
-import { INSTRUMENTS, instrument, isSupportedSymbol, INTERVALS, INDICATOR_INFO } from './instruments';
+import { INSTRUMENTS, instrument, isSupportedSymbol, INDICATOR_INFO } from './instruments';
 import { isInterval } from './timeframes';
 import { SUPPORTED_CHART_TYPES } from './chart-styles';
 import type { AlertCondition, AlertMetric, ChartLayout, FeedMode, Workspace } from './types';
@@ -11,7 +11,19 @@ import { parseChartStyleSettings } from './price-charts';
 import { parseCustomScriptDocuments, parseCustomScriptInstances, parseCustomStrategies } from './customScript';
 import { parseWatchlists } from './watchlists';
 
-const symbols = new Set<string>(INSTRUMENTS.map(i => i.symbol));
+export function parsePaneHeights(input: unknown): Record<string, number> | undefined {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return undefined;
+  const entries = Object.entries(input as Record<string, unknown>);
+  if (!entries.length || entries.length > 64) return undefined;
+  const out: Record<string, number> = {};
+  for (const [key, raw] of entries) {
+    if (!key || key.length > 120) continue;
+    const n = typeof raw === 'number' ? raw : Number(raw);
+    if (Number.isFinite(n) && n >= 20 && n <= 4000) out[key] = Math.round(n);
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
 export function parseChartLayout(input: unknown): ChartLayout {
   if (!input || typeof input !== 'object') throw new Error('Invalid chart layout');
   const value = input as ChartLayout;
@@ -22,16 +34,30 @@ export function parseChartLayout(input: unknown): ChartLayout {
     if (!c || typeof c.id !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/.test(c.id) || ids.has(c.id)) throw new Error('Chart IDs must be valid and unique');
     ids.add(c.id);
     if (!isSupportedSymbol(c.symbol) || !isInterval(c.interval) || !SUPPORTED_CHART_TYPES.includes(c.chartType) || typeof c.showVolume !== 'boolean' || typeof c.showGrid !== 'boolean') throw new Error('Invalid chart configuration');
-    if (!Array.isArray(c.indicators) || c.indicators.length > Object.keys(INDICATOR_INFO).length || new Set(c.indicators).size !== c.indicators.length || c.indicators.some(i => !Object.hasOwn(INDICATOR_INFO, i))) throw new Error('Invalid chart indicators');
+    if (!Array.isArray(c.indicators) || c.indicators.length > Object.keys(INDICATOR_INFO).length || new Set(c.indicators).size !== vIndicatorsLen(c.indicators) || c.indicators.some(i => !Object.hasOwn(INDICATOR_INFO, i))) throw new Error('Invalid chart indicators');
     if (c.volumeOverlay !== undefined && typeof c.volumeOverlay !== 'boolean') throw new Error('Invalid volume placement');
+    if (c.indicatorsFolded !== undefined && typeof c.indicatorsFolded !== 'boolean') throw new Error('Invalid fold state');
     if (c.timezone !== undefined && !['UTC', 'Asia/Kolkata'].includes(c.timezone)) throw new Error('Invalid chart timezone');
     const indicatorStyles = c.indicatorStyles !== undefined ? parseIndicatorStyle(c.indicatorStyles) : undefined;
-    return { id: c.id, ...chartFields(c), ...(c.chartStyleSettings !== undefined ? { chartStyleSettings: parseChartStyleSettings(c.chartStyleSettings) } : {}), ...(c.customIndicators !== undefined ? { customIndicators: parseCustomScriptInstances(c.customIndicators) } : {}), ...(c.customStrategies !== undefined ? { customStrategies: parseCustomStrategies(c.customStrategies) } : {}), ...(c.indicatorSettings !== undefined ? { indicatorSettings: parseIndicatorSettings(c.indicatorSettings) } : {}), ...(indicatorStyles ? { indicatorStyles } : {}), ...(c.vhatkar !== undefined ? { vhatkar: parseVhatkarSettings(c.vhatkar) } : {}) };
+    const paneHeights = c.paneHeights !== undefined ? parsePaneHeights(c.paneHeights) : undefined;
+    return {
+      id: c.id,
+      ...chartFields(c),
+      ...(c.chartStyleSettings !== undefined ? { chartStyleSettings: parseChartStyleSettings(c.chartStyleSettings) } : {}),
+      ...(c.customIndicators !== undefined ? { customIndicators: parseCustomScriptInstances(c.customIndicators) } : {}),
+      ...(c.customStrategies !== undefined ? { customStrategies: parseCustomStrategies(c.customStrategies) } : {}),
+      ...(c.indicatorSettings !== undefined ? { indicatorSettings: parseIndicatorSettings(c.indicatorSettings) } : {}),
+      ...(indicatorStyles ? { indicatorStyles } : {}),
+      ...(paneHeights ? { paneHeights } : {}),
+      ...(c.vhatkar !== undefined ? { vhatkar: parseVhatkarSettings(c.vhatkar) } : {}),
+    };
   });
   if (!charts.slice(0, chartCount(value.arrangement)).some(c => c.id === value.activeChartId)) throw new Error('Active chart must be visible');
   if (value.syncTimeframe && charts.some(c => c.interval !== charts[0].interval)) throw new Error('Linked timeframes must match');
   return { version: 1, arrangement: value.arrangement, activeChartId: value.activeChartId, syncTimeframe: value.syncTimeframe, syncCrosshair: value.syncCrosshair, charts };
 }
+function vIndicatorsLen(list: unknown[]): number { return list.length; }
+
 export function parseSavedLayout(input: unknown) {
   if (!input || typeof input !== 'object') throw new Error('Invalid saved layout');
   const value = input as { name?: unknown; config?: unknown; workspace?: unknown };
@@ -69,10 +95,11 @@ export function parseWorkspace(input: unknown): Workspace {
   if (v.customStrategies !== undefined) drawingSettings.customStrategies = parseCustomStrategies(v.customStrategies);
   if (v.indicatorSettings !== undefined) drawingSettings.indicatorSettings = parseIndicatorSettings(v.indicatorSettings);
   if (v.indicatorStyles !== undefined) { const indicatorStyles = parseIndicatorStyle(v.indicatorStyles); if (indicatorStyles) drawingSettings.indicatorStyles = indicatorStyles; }
+  if (v.paneHeights !== undefined) { const paneHeights = parsePaneHeights(v.paneHeights); if (paneHeights) drawingSettings.paneHeights = paneHeights; }
   if (v.theme !== undefined) { if (!['light', 'dark'].includes(v.theme)) throw new Error('Invalid theme'); drawingSettings.theme = v.theme; }
   if (v.chartStyleSettings !== undefined) drawingSettings.chartStyleSettings = parseChartStyleSettings(v.chartStyleSettings);
   if (v.vhatkar !== undefined) drawingSettings.vhatkar = parseVhatkarSettings(v.vhatkar);
-  for (const key of ['drawingMagnet', 'drawingsLocked', 'drawingsHidden', 'stayInDrawingMode', 'volumeOverlay', 'referenceStyle', 'snapToIndicators', 'indicatorsHidden', 'positionsHidden', 'indicatorsLocked', 'removeLockedDrawings', 'valuesOnLongPress'] as const) if (v[key] !== undefined) {
+  for (const key of ['drawingMagnet', 'drawingsLocked', 'drawingsHidden', 'stayInDrawingMode', 'volumeOverlay', 'referenceStyle', 'snapToIndicators', 'indicatorsHidden', 'positionsHidden', 'indicatorsLocked', 'removeLockedDrawings', 'valuesOnLongPress', 'indicatorsFolded'] as const) if (v[key] !== undefined) {
     if (typeof v[key] !== 'boolean') throw new Error('Invalid drawing settings');
     drawingSettings[key] = v[key];
   }
@@ -93,10 +120,9 @@ export function parseWorkspace(input: unknown): Workspace {
       if (!isSupportedSymbol(s) || !h || !Number.isFinite(h.quantity) || h.quantity <= 0 || !Number.isFinite(h.average) || h.average <= 0) throw new Error('Invalid position');
     }
     for (const o of paper.orders) {
-      if (!o || typeof o.id !== 'string' || !isSupportedSymbol(o.symbol) || !['buy', 'sell'].includes(o.side) || !Number.isFinite(o.quantity) || o.quantity <= 0 || !Number.isFinite(o.price) || o.price <= 0 || !Number.isFinite(o.time) || !['demo', 'live'].includes(o.mode)) throw new Error('Invalid order');
+      if (!o || typeof o.id !== 'string' || !isSupportedSymbol(o.symbol) || !['buy', 'sell'].includes(o.side) || !Number.isFinite(o.quantity) || !Number.isFinite(o.price) || o.quantity <= 0 || o.price <= 0 || !Number.isFinite(o.time) || !['demo', 'live'].includes(o.mode)) throw new Error('Invalid order');
     }
   }
-  // Construct a clean object rather than retaining arbitrary untrusted keys.
   const multiChart = v.multiChart !== undefined ? parseChartLayout(v.multiChart) : undefined;
   if (multiChart) {
     if (activeChart(multiChart).chartStyleSettings !== undefined) drawingSettings.chartStyleSettings = parseChartStyleSettings(activeChart(multiChart).chartStyleSettings);
@@ -106,6 +132,10 @@ export function parseWorkspace(input: unknown): Workspace {
     drawingSettings.vhatkar = { ...(activeChart(multiChart).vhatkar ?? DEFAULT_VHATKAR) };
     if (activeChart(multiChart).indicatorSettings !== undefined) drawingSettings.indicatorSettings = structuredClone(activeChart(multiChart).indicatorSettings);
     else delete drawingSettings.indicatorSettings;
+    if (activeChart(multiChart).paneHeights !== undefined) drawingSettings.paneHeights = { ...activeChart(multiChart).paneHeights };
+    else delete drawingSettings.paneHeights;
+    if (activeChart(multiChart).indicatorsFolded !== undefined) drawingSettings.indicatorsFolded = activeChart(multiChart).indicatorsFolded;
+    else delete drawingSettings.indicatorsFolded;
   }
   if (v.selectedLayoutId !== undefined && v.selectedLayoutId !== null && (typeof v.selectedLayoutId !== 'string' || !v.selectedLayoutId || v.selectedLayoutId.length > 100)) throw new Error('Invalid selected layout');
   return { symbol: v.symbol, interval: v.interval, mode: v.mode, chartType: v.chartType, indicators: v.indicators, watchlist, ...(watchlists?{watchlists,activeWatchlistId}:{}), drawings, showVolume: v.showVolume, showGrid: v.showGrid, notes: v.notes, paper: v.paper, ...(v.paperLive !== undefined ? { paperLive: v.paperLive } : {}), ...(multiChart ? { ...chartFields(activeChart(multiChart)), multiChart } : {}), ...(v.selectedLayoutId !== undefined ? { selectedLayoutId: v.selectedLayoutId } : {}), ...drawingSettings };

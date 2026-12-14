@@ -99,7 +99,8 @@ import {
   isSupportedSymbol,
 } from "@/lib/instruments";
 import { liveLayout, liveWorkspace } from "@/lib/live-workspace";
-import { requestJson, useAlerts, useMarket, useWatchlistQuotes, usePrefetchMarketHistory } from "@/lib/hooks";
+import { RequestError, requestJson, useAlerts, useMarket, useWatchlistQuotes, usePrefetchMarketHistory } from "@/lib/hooks";
+import { applySavedLayoutToWorkspace, extractLayoutSnapshot, readLocalSavedLayouts, upsertLocalSavedLayout, writeLocalSavedLayouts } from "@/lib/layout-storage";
 import { createWatchlist, deleteWatchlist, renameWatchlist, selectWatchlist, watchlistState } from "@/lib/watchlists";
 import { WatchlistSwitcher } from "./watchlist-switcher";
 import { useWorkspace, workspaceCacheKey } from "@/lib/store";
@@ -552,14 +553,20 @@ export function WorkspaceApp({
     if (tool !== "cursor") setReplaySelecting(false);
   }, [tool]);
   useEffect(() => {
-    if (!user) return;
     const abort = new AbortController();
+    const localFallback = readLocalSavedLayouts();
+    if (localFallback.length) setLayouts((current) => (current.length ? current : localFallback));
     requestJson<{ layouts: SavedChartLayout[] }>("/api/layouts", {
       signal: abort.signal,
     })
-      .then((result) => setLayouts(result.layouts))
+      .then((result) => {
+        setLayouts(result.layouts);
+        if (result.layouts.length) writeLocalSavedLayouts(result.layouts);
+      })
       .catch((error) => {
-        if (!abort.signal.aborted) notify(error.message);
+        if (!abort.signal.aborted && !(error instanceof RequestError && error.status === 401)) {
+          notify(error.message);
+        }
       });
     return () => abort.abort();
   }, [user?.id, notify]);
@@ -971,6 +978,9 @@ export function WorkspaceApp({
       } else if (e.key === "/") {
         e.preventDefault();
         setDialog("indicators");
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        void saveCurrentLayout();
       } else if (e.key === "Enter") {
         e.preventDefault();
         chart.current?.finishDrawing();
@@ -1310,10 +1320,6 @@ export function WorkspaceApp({
     return chart.current.goToDate(time);
   }
   async function saveCurrentLayout() {
-    if (!user) {
-      requireAccount();
-      return;
-    }
     const existing = layouts.find((layout) => layout.id === w.selectedLayoutId);
     if (!existing) {
       setDialog("layouts");
@@ -1321,21 +1327,32 @@ export function WorkspaceApp({
     }
     if (savingLayout) return;
     setSavingLayout(true);
+    const snapshot = extractLayoutSnapshot(w);
     try {
-      const result = await requestJson<{ layout: SavedChartLayout }>(
-        `/api/layouts?id=${encodeURIComponent(existing.id)}`,
-        {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name: existing.name, config, workspace: w }),
-        },
-      );
-      setLayouts((list) =>
-        list.map((layout) =>
-          layout.id === result.layout.id ? result.layout : layout,
-        ),
-      );
-      notify(`Layout “${result.layout.name}” saved.`);
+      let saved: SavedChartLayout;
+      try {
+        const result = await requestJson<{ layout: SavedChartLayout }>(
+          `/api/layouts?id=${encodeURIComponent(existing.id)}`,
+          {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name: existing.name, config, workspace: w, snapshot }),
+          },
+        );
+        saved = result.layout;
+      } catch (cause) {
+        if (cause instanceof RequestError && cause.status === 401) {
+          saved = upsertLocalSavedLayout(existing.id, { name: existing.name, config, snapshot });
+        } else {
+          throw cause;
+        }
+      }
+      setLayouts((list) => {
+        const next = list.map((layout) => (layout.id === saved.id ? saved : layout));
+        writeLocalSavedLayouts(next);
+        return next;
+      });
+      notify(`Layout “${saved.name}” saved.`);
     } catch (cause) {
       notify(cause instanceof Error ? cause.message : "Layout save failed");
     } finally {
@@ -1692,13 +1709,11 @@ export function WorkspaceApp({
         <div className="layout-status">
           <button
             title={
-              user
-                ? saveStatus === "saving"
-                  ? "Saving workspace…"
-                  : saveStatus === "local"
-                    ? "Saved in this browser"
-                    : "Workspace saved"
-                : "Sign in to save"
+              saveStatus === "saving"
+                ? "Saving workspace…"
+                : saveStatus === "local"
+                  ? "Saved in this browser"
+                  : "Manage saved chart layouts"
             }
             aria-label="Manage saved chart layouts"
             onClick={() => setDialog("layouts")}
@@ -1780,15 +1795,6 @@ export function WorkspaceApp({
         >
           Trade
         </button>
-        <a
-          className="upgrade-pill feedback-pill"
-          href="https://x.com/LORDPRATAP"
-          target="_blank"
-          rel="noopener noreferrer"
-          title="Feature requests and bug reports on X / Twitter (opens in a new tab)"
-        >
-          Feature Request or Bugs
-        </a>
       </header>
 
       <div
@@ -2791,23 +2797,25 @@ export function WorkspaceApp({
             patch({ multiChart: { ...config, syncCrosshair } })
           }
           onLoad={(layout) => {
-            patch({
-              multiChart: liveLayout(layout.config),
-              selectedLayoutId: layout.id,
-            });
+            patch(applySavedLayoutToWorkspace(w, layout));
             setTool("cursor");
             setSelected(null);
           }}
           onSaved={(layout) => {
-            setLayouts((list) => [
-              layout,
-              ...list.filter((l) => l.id !== layout.id),
-            ]);
+            setLayouts((list) => {
+              const next = [layout, ...list.filter((l) => l.id !== layout.id)];
+              writeLocalSavedLayouts(next);
+              return next;
+            });
             patch({ selectedLayoutId: layout.id });
-            notify("Named chart layout saved.");
+            notify(`Layout “${layout.name}” saved.`);
           }}
           onDeleted={(id) => {
-            setLayouts((list) => list.filter((l) => l.id !== id));
+            setLayouts((list) => {
+              const next = list.filter((l) => l.id !== id);
+              writeLocalSavedLayouts(next);
+              return next;
+            });
             if (w.selectedLayoutId === id) patch({ selectedLayoutId: null });
           }}
           onClose={() => setDialog(null)}

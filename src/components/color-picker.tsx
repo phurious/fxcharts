@@ -1,9 +1,11 @@
 'use client';
-// Themed color picker popover, ported from Charts.Web web/modules/colorPicker.js.
-// Renders preset swatches, an SV gradient square, hue bar, opacity bar, hex input,
-// eyedropper (Chromium), persistent favorites strip, and optional line-width /
-// line-style slots. Promoted to the HTML Top Layer via popover="manual" so it
-// never clips inside top-layer <dialog> modals.
+// Themed color picker popover, ported 1:1 from Charts.Web web/modules/colorPicker.js.
+// Renders the 2D SV gradient square, rainbow hue bar, live RGB swatch readout,
+// HEX input, always-available "Pick color from screen" eyedropper (native
+// EyeDropper API on secure contexts + built-in canvas/DOM pixel magnifier loupe
+// over plain HTTP LAN), and optional opacity / thickness / line-style slots.
+// Promoted to the HTML Top Layer via popover="manual" so it never clips inside
+// top-layer <dialog> modals or over chart panes.
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Pipette, Star } from 'lucide-react';
 import { clampOpacity, hexToRgb, rgbToHex, withAlpha } from '@/lib/indicator-style';
@@ -17,8 +19,10 @@ declare global {
 }
 type EyeDropperApi = { open: () => Promise<{ sRGBHex: string }> };
 function eyeDropperInstance(): EyeDropperApi | undefined {
-  const Ctor = typeof window !== 'undefined' ? window.EyeDropper : undefined;
-  return typeof Ctor === 'function' ? new Ctor() : undefined;
+  if (typeof window !== 'undefined' && typeof window.EyeDropper === 'function') {
+    try { return new window.EyeDropper(); } catch { return undefined; }
+  }
+  return undefined;
 }
 
 export const PICKER_LINE_TYPE_OPTIONS = [
@@ -31,8 +35,8 @@ const FALLBACK = '#2d6a9e';
 const FAVORITES_STORAGE_KEY = 'fxcharts:color-favorites';
 
 export const PRESET_PALETTE = [
-  '#131722', '#787b86', '#f23645', '#ff9800', '#fdd835', '#089981', '#00bcd4', '#2962ff',
-  '#8b5cf6', '#e91e63', '#ffffff', '#b2b5be', '#ef9a9a', '#ffcc80', '#80cbc4', '#90caf9',
+  '#2962ff', '#089981', '#f23645', '#ff9800', '#9c27b0', '#00bcd4', '#ffeb3b', '#ffffff',
+  '#3b82f6', '#22c55e', '#ef4444', '#f59e0b', '#a855f7', '#06b6d4', '#94a3b8', '#787b86',
 ] as const;
 
 const DEFAULT_FAVORITES = ['#2962ff', '#089981', '#f23645', '#e5a529', '#8b5cf6', '#d9a126', '#9970d9', '#ffffff'];
@@ -44,8 +48,7 @@ function readStoredFavorites(fallback: string[]): string[] {
     if (!raw) return fallback;
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return fallback;
-    const valid = parsed.map(item => String(item).toLowerCase()).filter(item => /^#[0-9a-f]{6}$/.test(item));
-    return valid;
+    return parsed.filter((item): item is string => typeof item === 'string' && /^#[0-9a-f]{6}$/i.test(item)).map(item => item.toLowerCase());
   } catch {
     return fallback;
   }
@@ -53,16 +56,15 @@ function readStoredFavorites(fallback: string[]): string[] {
 
 function writeStoredFavorites(list: string[]) {
   if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(list));
-  } catch { /* ignore storage quota errors */ }
+  try { window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(list)); } catch { /* ignore */ }
 }
 
 type Hsv = { h: number; s: number; v: number };
 
 function rgbToHsv({ r, g, b }: { r: number; g: number; b: number }): Hsv {
   const rn = r / 255, gn = g / 255, bn = b / 255;
-  const max = Math.max(rn, gn, bn), min = Math.min(rn, gn, bn), d = max - min;
+  const max = Math.max(rn, gn, bn), min = Math.min(rn, gn, bn);
+  const d = max - min;
   let h = 0;
   if (d !== 0) {
     if (max === rn) h = ((gn - bn) / d) % 6;
@@ -88,7 +90,177 @@ function hsvToRgb({ h, s, v }: Hsv): { r: number; g: number; b: number } {
   return { r: Math.round((rp + m) * 255), g: Math.round((gp + m) * 255), b: Math.round((bp + m) * 255) };
 }
 
-export function ColorPickerPopover({ value, slots = {}, lineTypeOptions = PICKER_LINE_TYPE_OPTIONS, onChange, onClose, anchorRef, favorites, onFavoritesChange }: {
+function parseCssColorToHex(cssValue: string | null | undefined): string | null {
+  if (!cssValue || cssValue === 'none' || cssValue === 'transparent') return null;
+  const trimmed = cssValue.trim();
+  const hex = hexToRgb(trimmed.slice(0, 7));
+  if (hex) return rgbToHex(hex);
+  const m = /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})(?:\s*,\s*([0-9.]+))?\s*\)$/i.exec(trimmed);
+  if (!m) return null;
+  if (m[4] !== undefined && Number(m[4]) <= 0.04) return null;
+  return rgbToHex({ r: Number(m[1]), g: Number(m[2]), b: Number(m[3]) });
+}
+
+// Fallback screen/chart pixel eyedropper for non-secure HTTP contexts (e.g.
+// http://192.168.2.23:8086) where Chromium disables window.EyeDropper.
+// Composites all visible <canvas> layers at devicePixelRatio and inspects SVG/DOM
+// computed styles under the cursor while temporarily hiding modals/popovers so
+// the user can pick any candle, plot line, histogram bar, or drawing pixel.
+function pickColorFromViewport(): Promise<string | null> {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return Promise.resolve(null);
+  return new Promise(resolve => {
+    const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+    const vw = Math.max(1, window.innerWidth);
+    const vh = Math.max(1, window.innerHeight);
+
+    const hiddenModals: { el: HTMLElement; visibility: string; pointerEvents: string }[] = [];
+    for (const el of document.querySelectorAll<HTMLElement>('dialog[open], .color-picker')) {
+      hiddenModals.push({ el, visibility: el.style.visibility, pointerEvents: el.style.pointerEvents });
+      el.style.visibility = 'hidden';
+      el.style.pointerEvents = 'none';
+    }
+
+    const buffer = document.createElement('canvas');
+    buffer.width = Math.round(vw * dpr);
+    buffer.height = Math.round(vh * dpr);
+    const ctx = buffer.getContext('2d', { willReadFrequently: true });
+    const rootBg = parseCssColorToHex(getComputedStyle(document.body).backgroundColor)
+      ?? parseCssColorToHex(getComputedStyle(document.documentElement).backgroundColor)
+      ?? '#131722';
+    if (ctx) {
+      ctx.fillStyle = rootBg;
+      ctx.fillRect(0, 0, buffer.width, buffer.height);
+      for (const canvas of document.querySelectorAll('canvas')) {
+        if (canvas === buffer) continue;
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) continue;
+        const cs = getComputedStyle(canvas);
+        if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) continue;
+        try {
+          ctx.drawImage(canvas, rect.left * dpr, rect.top * dpr, rect.width * dpr, rect.height * dpr);
+        } catch { /* ignore cross-origin tainted canvases */ }
+      }
+    }
+
+    const overlay = document.createElement('div');
+    overlay.className = 'color-picker-eyedropper-overlay';
+    overlay.setAttribute('popover', 'manual');
+    overlay.setAttribute('data-testid', 'color-picker-eyedropper-overlay');
+
+    const loupe = document.createElement('div');
+    loupe.className = 'color-picker-loupe';
+    const zoomCanvas = document.createElement('canvas');
+    zoomCanvas.width = 63;
+    zoomCanvas.height = 63;
+    zoomCanvas.className = 'color-picker-loupe-canvas';
+    const zoomCtx = zoomCanvas.getContext('2d');
+    if (zoomCtx) zoomCtx.imageSmoothingEnabled = false;
+    const label = document.createElement('span');
+    label.className = 'color-picker-loupe-hex';
+    label.textContent = rootBg;
+    loupe.append(zoomCanvas, label);
+    overlay.appendChild(loupe);
+    document.body.appendChild(overlay);
+    try {
+      if (typeof overlay.showPopover === 'function') overlay.showPopover();
+    } catch { /* fallback fixed */ }
+
+    const sampleAt = (clientX: number, clientY: number): string => {
+      overlay.style.pointerEvents = 'none';
+      const target = document.elementFromPoint(clientX, clientY);
+      overlay.style.pointerEvents = 'auto';
+
+      if (target instanceof SVGElement && target.tagName.toLowerCase() !== 'svg') {
+        const cs = getComputedStyle(target);
+        const svgColor = parseCssColorToHex(cs.stroke) ?? parseCssColorToHex(cs.fill);
+        if (svgColor) return svgColor;
+      }
+
+      if (ctx && (target instanceof HTMLCanvasElement || target?.closest('.chart-stage'))) {
+        const px = Math.max(0, Math.min(buffer.width - 1, Math.round(clientX * dpr)));
+        const py = Math.max(0, Math.min(buffer.height - 1, Math.round(clientY * dpr)));
+        const data = ctx.getImageData(px, py, 1, 1).data;
+        if (data[3] > 0) return rgbToHex({ r: data[0], g: data[1], b: data[2] });
+      }
+
+      let node: Element | null = target;
+      while (node && node !== document.documentElement) {
+        const cs = getComputedStyle(node);
+        const bg = parseCssColorToHex(cs.backgroundColor);
+        if (bg) return bg;
+        node = node.parentElement;
+      }
+      return rootBg;
+    };
+
+    let currentHex = rootBg;
+    const updateLoupe = (clientX: number, clientY: number) => {
+      currentHex = sampleAt(clientX, clientY);
+      label.textContent = currentHex;
+      loupe.style.setProperty('--loupe-color', currentHex);
+      if (ctx && zoomCtx) {
+        const grid = 9;
+        const half = Math.floor(grid / 2);
+        const sx = Math.max(0, Math.min(buffer.width - grid, Math.round(clientX * dpr) - half));
+        const sy = Math.max(0, Math.min(buffer.height - grid, Math.round(clientY * dpr) - half));
+        zoomCtx.clearRect(0, 0, 63, 63);
+        zoomCtx.drawImage(buffer, sx, sy, grid, grid, 0, 0, 63, 63);
+        zoomCtx.strokeStyle = 'rgba(255,255,255,0.85)';
+        zoomCtx.lineWidth = 1.5;
+        zoomCtx.strokeRect(28, 28, 7, 7);
+      }
+      const left = clientX + 92 > vw ? Math.max(8, clientX - 86) : clientX + 18;
+      const top = clientY + 104 > vh ? Math.max(8, clientY - 98) : clientY + 18;
+      loupe.style.left = `${Math.round(left)}px`;
+      loupe.style.top = `${Math.round(top)}px`;
+    };
+
+    updateLoupe(Math.round(vw / 2), Math.round(vh / 2));
+
+    const cleanup = (picked: string | null) => {
+      window.removeEventListener('mousemove', onMove, true);
+      window.removeEventListener('mousedown', onDown, true);
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('contextmenu', onContext, true);
+      overlay.remove();
+      for (const item of hiddenModals) {
+        item.el.style.visibility = item.visibility;
+        item.el.style.pointerEvents = item.pointerEvents;
+      }
+      resolve(picked);
+    };
+
+    const onMove = (event: MouseEvent) => updateLoupe(event.clientX, event.clientY);
+    const onDown = (event: MouseEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.button === 0) {
+        updateLoupe(event.clientX, event.clientY);
+        cleanup(currentHex);
+      } else {
+        cleanup(null);
+      }
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        cleanup(null);
+      }
+    };
+    const onContext = (event: MouseEvent) => {
+      event.preventDefault();
+      cleanup(null);
+    };
+
+    window.addEventListener('mousemove', onMove, true);
+    window.addEventListener('mousedown', onDown, true);
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('contextmenu', onContext, true);
+  });
+}
+
+export function ColorPickerPopover({ value, slots = {}, lineTypeOptions = PICKER_LINE_TYPE_OPTIONS, onChange, onClose, anchorRef, favorites, onFavoritesChange, showFavorites = false }: {
   value: ColorPickerValue;
   slots?: ColorPickerSlots;
   lineTypeOptions?: readonly { value: string; label: string }[];
@@ -97,16 +269,18 @@ export function ColorPickerPopover({ value, slots = {}, lineTypeOptions = PICKER
   anchorRef: React.RefObject<HTMLElement | null>;
   favorites?: string[];
   onFavoritesChange?: (favorites: string[]) => void;
+  showFavorites?: boolean;
 }) {
   const normalizedColor = rgbToHex(hexToRgb(value.color || FALLBACK) ?? { r: 45, g: 106, b: 158 });
   const [hsv, setHsv] = useState<Hsv>(() => rgbToHsv(hexToRgb(normalizedColor) ?? { r: 45, g: 106, b: 158 }));
   const [hex, setHex] = useState(normalizedColor);
+  const [pickingScreen, setPickingScreen] = useState(false);
   const popoverRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ target: 'sv' | 'hue' | 'opacity' } | null>(null);
   const [dragging, setDragging] = useState(false);
   const [favoritesList, setFavoritesList] = useState<string[]>(() => favorites ?? readStoredFavorites(DEFAULT_FAVORITES));
-  const eyeDropper = !!eyeDropperInstance();
   const titleId = useId();
+  const favoritesEnabled = showFavorites || favorites !== undefined || onFavoritesChange !== undefined;
 
   useEffect(() => {
     setHex(normalizedColor);
@@ -119,14 +293,14 @@ export function ColorPickerPopover({ value, slots = {}, lineTypeOptions = PICKER
     if (!el) return;
     try {
       if (typeof el.showPopover === 'function' && !el.matches(':popover-open')) el.showPopover();
-    } catch { /* fallback to fixed positioning if Popover API unsupported */ }
+    } catch { /* fallback to fixed positioning */ }
     const position = () => {
       const anchor = anchorRef.current;
       if (!anchor || !popoverRef.current) return;
       const r = anchor.getBoundingClientRect();
       const bounds = popoverRef.current.getBoundingClientRect();
-      const w = bounds.width || 244;
-      const h = bounds.height || 360;
+      const w = bounds.width || 236;
+      const h = bounds.height || 310;
       let left = r.left;
       if (left + w > window.innerWidth - 8) left = Math.max(8, window.innerWidth - w - 8);
       if (left < 8) left = 8;
@@ -177,8 +351,9 @@ export function ColorPickerPopover({ value, slots = {}, lineTypeOptions = PICKER
     else emit(hsv, Math.round(x * 100) / 100);
   }, [hsv, emit]);
 
-  // Close on outside mousedown or Escape key.
+  // Close on outside mousedown or Escape key (paused while screen eyedropper is active).
   useEffect(() => {
+    if (pickingScreen) return;
     const onMouseDown = (event: MouseEvent) => {
       const target = event.target as Node;
       if (popoverRef.current?.contains(target)) return;
@@ -199,7 +374,7 @@ export function ColorPickerPopover({ value, slots = {}, lineTypeOptions = PICKER
       document.removeEventListener('mousedown', onMouseDown, true);
       document.removeEventListener('keydown', onKeyDown, true);
     };
-  }, [onClose, anchorRef]);
+  }, [onClose, anchorRef, pickingScreen]);
 
   // Window-level drag handlers while a slider is being dragged.
   useEffect(() => {
@@ -254,35 +429,32 @@ export function ColorPickerPopover({ value, slots = {}, lineTypeOptions = PICKER
 
   const pickWithEyedropper = async () => {
     const dropper = eyeDropperInstance();
-    if (!dropper) return;
+    if (dropper) {
+      try {
+        const result = await dropper.open();
+        const hexPick = String(result.sRGBHex ?? '').slice(0, 7).toLowerCase();
+        if (/^#[0-9a-f]{6}$/.test(hexPick)) applySwatch(hexPick);
+      } catch { /* cancelled */ }
+      return;
+    }
+    setPickingScreen(true);
     try {
-      const result = await dropper.open();
-      const hexPick = String(result.sRGBHex ?? '').slice(0, 7).toLowerCase();
-      if (/^#[0-9a-f]{6}$/.test(hexPick)) applySwatch(hexPick);
-    } catch { /* cancelled */ }
+      const picked = await pickColorFromViewport();
+      if (picked && /^#[0-9a-f]{6}$/i.test(picked)) applySwatch(picked.toLowerCase());
+    } finally {
+      setPickingScreen(false);
+    }
   };
 
   const hueColor = rgbToHex(hsvToRgb({ h: hsv.h, s: 1, v: 1 }));
   const opacity = clampOpacity(value.opacity) ?? 1;
   const isFavorite = favoritesList.includes(normalizedColor.toLowerCase());
+  const rgb = hexToRgb(normalizedColor);
 
   return <div ref={popoverRef} popover="manual" className="color-picker" data-testid="color-picker-popover" role="dialog" aria-label="Color picker" aria-labelledby={titleId} onMouseDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}>
-    <div className="color-picker-presets" aria-label="Preset colors">
-      {PRESET_PALETTE.map(preset => (
-        <button
-          key={preset}
-          type="button"
-          className={'color-picker-fav-swatch' + (preset.toLowerCase() === normalizedColor.toLowerCase() ? ' active' : '')}
-          data-hex={preset}
-          title={preset}
-          aria-label={'Select color ' + preset}
-          style={{ background: preset }}
-          onClick={() => applySwatch(preset)}
-        />
-      ))}
-    </div>
+    <span id={titleId} className="sr-only">Color picker</span>
     <div className="color-picker-sv" data-testid="color-picker-sv" style={{ background: `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, ${hueColor})` }} onMouseDown={startDrag('sv')}>
-      <span className="color-picker-sv-cursor" style={{ left: `${hsv.s * 100}%`, top: `${(1 - hsv.v) * 100}%` }} />
+      <span className="color-picker-sv-cursor" style={{ left: `${hsv.s * 100}%`, top: `${(1 - hsv.v) * 100}%`, background: normalizedColor }} />
     </div>
     <div className="color-picker-hue-row">
       <div className="color-picker-hue" data-testid="color-picker-hue" style={{ background: 'linear-gradient(to right, #ff0000, #ffff00, #00ff00, #00ffff, #0000ff, #ff00ff, #ff0000)' }} onMouseDown={startDrag('hue')}>
@@ -290,16 +462,22 @@ export function ColorPickerPopover({ value, slots = {}, lineTypeOptions = PICKER
       </div>
     </div>
     <div className="color-picker-preview">
-      <span className="color-picker-preview-fill" style={{ background: withAlpha(normalizedColor, opacity) }} />
-      <span id={titleId} className="color-picker-rgb">{(() => { const rgb = hexToRgb(normalizedColor); return rgb ? `RGB ${rgb.r}, ${rgb.g}, ${rgb.b}` : 'Color'; })()}</span>
+      <span className="color-picker-preview-fill" style={{ background: withAlpha(normalizedColor, slots.opacity ? opacity : 1) }} />
+      <span className="color-picker-rgb">{rgb ? `${rgb.r}, ${rgb.g}, ${rgb.b}` : normalizedColor}</span>
     </div>
     <div className="color-picker-hex">
-      <label htmlFor={titleId + '-hex'}>Hex</label>
+      <label htmlFor={titleId + '-hex'}>HEX</label>
       <input id={titleId + '-hex'} aria-label="Hex color" type="text" maxLength={7} value={hex} onChange={event => commitHex(event.target.value)} />
     </div>
     <div className="color-picker-actions">
-      {eyeDropper && <button type="button" className="color-picker-action" title="Pick color from screen" aria-label="Pick color from screen" onClick={pickWithEyedropper}><Pipette size={16} /></button>}
-      <button type="button" className={'color-picker-action' + (isFavorite ? ' active' : '')} title={isFavorite ? 'Already saved as favorite' : 'Save current as favorite'} aria-label={isFavorite ? 'Already saved as favorite' : 'Save current as favorite'} onClick={saveFavorite}><Star size={16} /></button>
+      <button type="button" className="color-picker-action color-picker-dropper" data-testid="color-picker-eyedropper" title="Pick color from screen" aria-label="Pick color from screen" onClick={() => void pickWithEyedropper()}>
+        <Pipette size={16} />
+      </button>
+      {favoritesEnabled && (
+        <button type="button" className={'color-picker-action color-picker-star' + (isFavorite ? ' active' : '')} title={isFavorite ? 'Already saved as favorite' : 'Save current as favorite'} aria-label={isFavorite ? 'Already saved as favorite' : 'Save current as favorite'} onClick={saveFavorite}>
+          <Star size={15} />
+        </button>
+      )}
     </div>
     {(slots.opacity || slots.lineWidth || slots.lineType) && <div className="color-picker-slots">
       {slots.opacity && <div className="color-picker-row" data-row="opacity">
@@ -333,7 +511,7 @@ export function ColorPickerPopover({ value, slots = {}, lineTypeOptions = PICKER
         </select>
       </div>}
     </div>}
-    {favoritesList.length > 0 && <div className="color-picker-favorites">
+    {favoritesEnabled && favoritesList.length > 0 && <div className="color-picker-favorites">
       <span className="color-picker-favorites-label">Favorites</span>
       <div className="color-picker-fav-list">
         {favoritesList.map(favorite => (
@@ -346,13 +524,14 @@ export function ColorPickerPopover({ value, slots = {}, lineTypeOptions = PICKER
   </div>;
 }
 
-export function ColorSwatch({ value, slots, lineTypeOptions, onChange, favorites, onFavoritesChange, disabled = false, ariaLabel = 'Pick color' }: {
+export function ColorSwatch({ value, slots, lineTypeOptions, onChange, favorites, onFavoritesChange, showFavorites, disabled = false, ariaLabel = 'Pick color' }: {
   value: ColorPickerValue;
   slots?: ColorPickerSlots;
   lineTypeOptions?: readonly { value: string; label: string }[];
   onChange: (patch: ColorPickerPatch) => void;
   favorites?: string[];
   onFavoritesChange?: (favorites: string[]) => void;
+  showFavorites?: boolean;
   disabled?: boolean;
   ariaLabel?: string;
 }) {
@@ -360,6 +539,48 @@ export function ColorSwatch({ value, slots, lineTypeOptions, onChange, favorites
   const [open, setOpen] = useState(false);
   return <>
     <button ref={buttonRef} type="button" className="indicator-style-swatch" data-testid="color-swatch" aria-label={ariaLabel} aria-expanded={open} title="Pick color" disabled={disabled} style={{ ['--swatch-color' as string]: withAlpha(value.color, value.opacity) }} onClick={event => { event.preventDefault(); event.stopPropagation(); setOpen(previous => !previous); }} />
-    {open && <ColorPickerPopover value={value} slots={slots} lineTypeOptions={lineTypeOptions} onChange={onChange} onClose={() => setOpen(false)} anchorRef={buttonRef} favorites={favorites} onFavoritesChange={onFavoritesChange} />}
+    {open && <ColorPickerPopover value={value} slots={slots} lineTypeOptions={lineTypeOptions} onChange={onChange} onClose={() => setOpen(false)} anchorRef={buttonRef} favorites={favorites} onFavoritesChange={onFavoritesChange} showFavorites={showFavorites} />}
+  </>;
+}
+
+// Legend chip color dot that opens ColorPickerPopover directly over the chart,
+// mirroring Charts.Web legend.js#_openChipColorPicker.
+export function ColorChipDot({ color, slots = {}, value, onChange, disabled = false, ariaLabel = 'Pick legend chip color' }: {
+  color?: string;
+  slots?: ColorPickerSlots;
+  value?: Partial<ColorPickerValue>;
+  onChange: (patch: ColorPickerPatch) => void;
+  disabled?: boolean;
+  ariaLabel?: string;
+}) {
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const resolved = color || value?.color || DEFAULT_FAVORITES[0];
+  return <>
+    <button
+      ref={buttonRef}
+      type="button"
+      className="indicator-chip-dot"
+      data-testid="indicator-chip-dot"
+      aria-label={ariaLabel}
+      aria-expanded={open}
+      title="Pick color"
+      disabled={disabled}
+      style={{ background: color || undefined }}
+      onClick={event => {
+        event.preventDefault();
+        event.stopPropagation();
+        setOpen(previous => !previous);
+      }}
+    />
+    {open && (
+      <ColorPickerPopover
+        value={{ color: resolved, opacity: value?.opacity, lineWidth: value?.lineWidth, lineType: value?.lineType }}
+        slots={slots}
+        onChange={onChange}
+        onClose={() => setOpen(false)}
+        anchorRef={buttonRef}
+      />
+    )}
   </>;
 }

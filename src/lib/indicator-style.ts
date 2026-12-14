@@ -3,6 +3,7 @@
 // plus the synthetic "__chip" key holding the legend chip color, and the
 // synthetic "v" key used for single-value (recorded) series. Overrides are
 // merged onto the colors declared by the Pine script / built-in palette.
+import type { CustomScriptInput, CustomScriptInputValue, IndicatorSettings, TechnicalIndicator } from './types';
 
 export type PlotStyleOverride = { color?: string; opacity?: number; lineType?: 'line' | 'step' | 'histogram'; lineWidth?: number };
 export type IndicatorStyleMap = Record<string, PlotStyleOverride> & { __chip?: PlotStyleOverride };
@@ -103,4 +104,41 @@ export function plotOverride(style: IndicatorStyleMap | undefined, plotId: strin
 
 export function styleForPlot(style: IndicatorStyleMap | undefined, plotId: string): PlotStyleOverride | undefined {
   return style?.[plotId] ?? style?.[VALUE_KEY];
+}
+
+export type FormattedIndicatorTitle = { name: string; lengths: string; full: string };
+
+// Ported from Charts.Web app.js#formatIndicatorTitle: appends visible numeric
+// Pine inputs (length, fast, slow, signal, multiplier, etc.) in declaration
+// order after the indicator's base name while skipping display="none" and
+// non-numeric inputs (source, bool, string, timeframe, color).
+export function formatCustomIndicatorTitle(
+  instance: { name: string; inputs?: Record<string, CustomScriptInputValue> },
+  result?: { title?: string; inputs?: CustomScriptInput[] } | null,
+): FormattedIndicatorTitle {
+  const name = String(result?.title || instance.name || '').trim();
+  const schema = result?.inputs;
+  if (!schema?.length) return { name, lengths: '', full: name };
+  const nums: string[] = [];
+  for (const entry of schema) {
+    if (!entry || entry.display === 'none' || entry.active === false) continue;
+    if (entry.type !== 'int' && entry.type !== 'float' && entry.type !== 'number' && entry.type !== 'price') continue;
+    const raw = instance.inputs?.[entry.id] ?? entry.defval;
+    if (raw == null || raw === '') continue;
+    const num = typeof raw === 'number' ? raw : Number(raw);
+    if (!Number.isFinite(num)) continue;
+    nums.push(String(num));
+    if (nums.length >= 8) break;
+  }
+  const lengths = nums.join(', ');
+  return { name, lengths, full: lengths ? `${name} ${lengths}` : name };
+}
+
+export function formatTechnicalIndicatorTitle(
+  indicator: TechnicalIndicator,
+  settings: IndicatorSettings,
+): FormattedIndicatorTitle {
+  const values = Object.values(settings[indicator]).map(v => String(v));
+  const lengths = values.join(', ');
+  return { name: indicator, lengths, full: lengths ? `${indicator} ${lengths}` : indicator };
 }

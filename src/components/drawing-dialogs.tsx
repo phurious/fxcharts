@@ -32,7 +32,7 @@ export function DrawingSettings({ drawing, onApply, onClose, globallyLocked }: {
       onApply(parseDrawings([next])[0]); onClose();
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Invalid drawing settings'); }
   }}>
-    <div className="indicator-style-row"><span className="indicator-style-title">Color</span><ColorSwatch ariaLabel="Drawing color" disabled={!!locked} value={{ color }} slots={{}} onChange={patch => setColor(patch.color)} /></div>
+    <div className="indicator-style-row"><span className="indicator-style-title">Color</span><ColorSwatch ariaLabel="Drawing color" disabled={!!locked} value={{ color }} slots={{}} showFavorites onChange={patch => setColor(patch.color)} /></div>
     <label>Line width<input aria-label="Drawing line width" type="number" min={1} max={12} value={style.lineWidth} onChange={e => setStyle(s => ({ ...s, lineWidth: Number(e.target.value) }))} disabled={!!locked} /></label>
     <label>Line style<select aria-label="Drawing line style" value={style.lineStyle} onChange={e => setStyle(s => ({ ...s, lineStyle: e.target.value as DrawingStyle['lineStyle'] }))} disabled={!!locked}><option value="solid">Solid</option><option value="dashed">Dashed</option><option value="dotted">Dotted</option></select></label>
     <label className="checkbox-row"><span>Cursor-order geometry<small>First/last clicks define new shape bounds. Calculated tools keep their market values and show pointer guides. Legacy saved layouts are preserved unless you enable this.</small></span><input aria-label="Cursor-order geometry" type="checkbox" checked={cursorLayout} disabled={!!locked} onChange={e => setCursorLayout(e.target.checked)} /></label>

@@ -1,13 +1,10 @@
 'use client';
 // Indicator settings dialog with Inputs + Style tabs, ported from Charts.Web
 // indicators.js _openSettings / _styleTabHtml.
-// Style tab exposes:
-//   1. Legend Chip Color swatch (__chip)
-//   2. Grouped Pine input.color rows (so drawing-based indicators like Auto
-//      Trendline, SuperTrend, Sessions, etc. recolor via themed ColorSwatch)
-//   3. One themed ColorSwatch row per styleable Pine plot (color, opacity,
-//      line thickness, and line style) while preserving per-bar auto colors
-//      until explicitly overridden.
+// Exposes themed ColorSwatch pickers on BOTH the Inputs tab (for Pine input.color
+// fields and inline plot colors) and the Style tab (Plots, grouped Pine color
+// inputs, and Legend Chip Color), plus per-series color pickers for built-in
+// technical indicators (SMA, EMA, BB, RSI, MACD).
 import { useMemo, useState } from 'react';
 import { INDICATOR_INFO } from '@/lib/instruments';
 import { DEFAULT_INDICATOR_SETTINGS, parseIndicatorSettings, resolveIndicatorSettings } from '@/lib/indicator-settings';
@@ -85,8 +82,8 @@ export function IndicatorStyleDialog({ instance, result, onSave, onClose, initia
 }) {
   const savedStyle = useMemo(() => parseIndicatorStyle(instance.style) ?? {}, [instance.style]);
   const fullSchema: CustomScriptInput[] = result?.inputs ?? [];
-  const visibleNonColorInputs = useMemo(
-    () => fullSchema.filter(input => input.display !== 'none' && input.type !== 'color'),
+  const visibleInputs = useMemo(
+    () => fullSchema.filter(input => input.display !== 'none'),
     [fullSchema],
   );
   const visibleColorInputs = useMemo(
@@ -125,7 +122,7 @@ export function IndicatorStyleDialog({ instance, result, onSave, onClose, initia
   const [chipTouched, setChipTouched] = useState<boolean>(() => Boolean(savedStyle[CHIP_KEY]?.color || instance.color));
 
   const [tab, setTab] = useState<'inputs' | 'style'>(
-    () => initialTab ?? (visibleNonColorInputs.length > 0 ? 'inputs' : 'style'),
+    () => initialTab ?? (visibleInputs.length > 0 ? 'inputs' : 'style'),
   );
 
   const patchRow = (pid: string, patch: Partial<PlotStyleOverride>, pickedColor: boolean) =>
@@ -155,7 +152,7 @@ export function IndicatorStyleDialog({ instance, result, onSave, onClose, initia
     setChipTouched(false);
   };
 
-  const inputGroups = [...new Set(visibleNonColorInputs.map(input => input.group ?? ''))];
+  const inputGroups = [...new Set(visibleInputs.map(input => input.group ?? ''))];
   const colorGroups = [...new Set(visibleColorInputs.map(input => input.group ?? ''))];
 
   return <Modal title={(result?.title ?? instance.name) + ' settings'} onClose={onClose}>
@@ -167,7 +164,7 @@ export function IndicatorStyleDialog({ instance, result, onSave, onClose, initia
       onClose();
     }}>
       <div className="indicator-settings-tabs" role="tablist" aria-label="Indicator settings sections">
-        {visibleNonColorInputs.length > 0 && (
+        {visibleInputs.length > 0 && (
           <button type="button" role="tab" aria-selected={tab === 'inputs'} className={tab === 'inputs' ? 'active' : ''} onClick={() => setTab('inputs')}>
             Inputs
           </button>
@@ -177,18 +174,24 @@ export function IndicatorStyleDialog({ instance, result, onSave, onClose, initia
         </button>
       </div>
 
-      {tab === 'inputs' && visibleNonColorInputs.length > 0 && <div className="indicator-settings-pane" role="tabpanel">
+      {tab === 'inputs' && visibleInputs.length > 0 && <div className="indicator-settings-pane" role="tabpanel">
         {inputGroups.map(group => (
           <fieldset key={group} className="customScript-input-group">
             {group && <legend>{group}</legend>}
-            {visibleNonColorInputs.filter(input => (input.group ?? '') === group).map(input => (
-              <label key={input.id} className={input.type === 'bool' ? 'checkbox-row' : ''}>
-                <span title={input.tooltip}>{input.name}</span>
+            {visibleInputs.filter(input => (input.group ?? '') === group).map(input => (
+              <label key={input.id} className={input.type === 'bool' ? 'checkbox-row' : input.type === 'color' ? 'indicator-style-row' : ''}>
+                <span title={input.tooltip}>{input.type === 'color' ? cleanColorInputTitle(input) : input.name}</span>
                 <CustomScriptInputControl input={input} value={inputs[input.id] ?? input.defval} onChange={value => setInputs(previous => ({ ...previous, [input.id]: value }))} />
               </label>
             ))}
           </fieldset>
         ))}
+        {rows.length > 0 && visibleColorInputs.length === 0 && (
+          <fieldset className="customScript-input-group">
+            <legend>Colors &amp; style</legend>
+            {rows.map(row => <StyleRowItem key={row.pid} row={row} onChange={(patch, pickedColor) => patchRow(row.pid, patch, pickedColor)} />)}
+          </fieldset>
+        )}
       </div>}
 
       {tab === 'style' && <div className="indicator-settings-pane" role="tabpanel">
@@ -249,6 +252,25 @@ export function IndicatorStyleDialog({ instance, result, onSave, onClose, initia
   </Modal>;
 }
 
+type TechColorSlot = { key: string; label: string; defaultColor: string; lineWidth: boolean };
+
+function technicalColorSlots(indicator: TechnicalIndicator): TechColorSlot[] {
+  if (indicator === 'MACD') {
+    return [
+      { key: 'MACD', label: 'MACD line', defaultColor: INDICATOR_INFO.MACD.color, lineWidth: true },
+      { key: 'MACD:signal', label: 'Signal line', defaultColor: '#ff6d00', lineWidth: true },
+      { key: 'MACD:hist', label: 'Histogram', defaultColor: '#26a69a', lineWidth: false },
+    ];
+  }
+  if (indicator === 'BB') {
+    return [
+      { key: 'BB', label: 'Basis line', defaultColor: INDICATOR_INFO.BB.color, lineWidth: true },
+      { key: 'BB:bands', label: 'Upper & lower bands', defaultColor: INDICATOR_INFO.BB.color, lineWidth: true },
+    ];
+  }
+  return [{ key: indicator, label: 'Color & style', defaultColor: INDICATOR_INFO[indicator].color, lineWidth: true }];
+}
+
 export function TechnicalIndicatorStyleDialog({ indicator, value, style, onSave, onClose, locked = false }: {
   indicator: TechnicalIndicator;
   value?: IndicatorInputs;
@@ -258,10 +280,15 @@ export function TechnicalIndicatorStyleDialog({ indicator, value, style, onSave,
   locked?: boolean;
 }) {
   const initial = resolveIndicatorSettings(value)[indicator];
+  const colorSlots = useMemo(() => technicalColorSlots(indicator), [indicator]);
   const [fields, setFields] = useState<Record<string, string>>(() => Object.fromEntries(Object.entries(initial).map(([key, number]) => [key, String(number)])));
-  const [color, setColor] = useState<string>(style?.[indicator]?.color ?? INDICATOR_INFO[indicator].color);
-  const [opacity, setOpacity] = useState<number>(style?.[indicator]?.opacity ?? 1);
-  const [lineWidth, setLineWidth] = useState<number>(style?.[indicator]?.lineWidth ?? 1);
+  const [slotStyles, setSlotStyles] = useState<Record<string, PlotStyleOverride>>(() =>
+    Object.fromEntries(colorSlots.map(slot => [slot.key, {
+      color: style?.[slot.key]?.color ?? (slot.key === 'BB:bands' ? style?.BB?.color : undefined) ?? slot.defaultColor,
+      opacity: style?.[slot.key]?.opacity ?? 1,
+      lineWidth: style?.[slot.key]?.lineWidth ?? 1,
+    }])),
+  );
   const [error, setError] = useState<string | null>(null);
   return <Modal title={`${indicator} settings`} onClose={onClose}>
     <form className="form-body indicator-settings-form" noValidate onSubmit={event => {
@@ -269,7 +296,7 @@ export function TechnicalIndicatorStyleDialog({ indicator, value, style, onSave,
       if (locked) return;
       try {
         const inputs = Object.fromEntries(Object.entries(fields).map(([key, text]) => [key, text.trim() ? Number(text) : NaN]));
-        onSave({ inputs: parseIndicatorSettings({ ...value, [indicator]: inputs }), style: { [indicator]: { color, opacity, lineWidth } } });
+        onSave({ inputs: parseIndicatorSettings({ ...value, [indicator]: inputs }), style: slotStyles });
         onClose();
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : 'Invalid indicator inputs');
@@ -277,20 +304,30 @@ export function TechnicalIndicatorStyleDialog({ indicator, value, style, onSave,
       }
     }}>
       <p className="muted">{INDICATOR_INFO[indicator].name}</p>
-      <div className="indicator-style-row">
-        <span className="indicator-style-title">Color &amp; style</span>
-        <ColorSwatch
-          ariaLabel={`Pick ${indicator} color`}
-          disabled={locked}
-          value={{ color, opacity, lineWidth }}
-          slots={{ opacity: true, lineWidth: true }}
-          onChange={patch => {
-            setColor(patch.color);
-            setOpacity(patch.opacity ?? 1);
-            if (patch.lineWidth != null) setLineWidth(patch.lineWidth);
-          }}
-        />
-      </div>
+      {colorSlots.map(slot => {
+        const current = slotStyles[slot.key] ?? { color: slot.defaultColor, opacity: 1, lineWidth: 1 };
+        return (
+          <div key={slot.key} className="indicator-style-row">
+            <span className="indicator-style-title">{slot.label}</span>
+            <ColorSwatch
+              ariaLabel={`Pick ${indicator}${colorSlots.length > 1 ? ' ' + slot.label : ''} color`}
+              disabled={locked}
+              value={{ color: current.color ?? slot.defaultColor, opacity: current.opacity ?? 1, lineWidth: current.lineWidth ?? 1 }}
+              slots={{ opacity: true, lineWidth: slot.lineWidth }}
+              onChange={patch => {
+                setSlotStyles(prev => ({
+                  ...prev,
+                  [slot.key]: {
+                    color: patch.color,
+                    opacity: patch.opacity ?? 1,
+                    ...(slot.lineWidth ? { lineWidth: patch.lineWidth ?? current.lineWidth ?? 1 } : {}),
+                  },
+                }));
+              }}
+            />
+          </div>
+        );
+      })}
       {Object.entries(fields).map(([key, text], index) => (
         <label key={key}>
           {FIELD_LABELS[key]}
@@ -319,9 +356,7 @@ export function TechnicalIndicatorStyleDialog({ indicator, value, style, onSave,
           disabled={locked}
           onClick={() => {
             setFields(Object.fromEntries(Object.entries(DEFAULT_INDICATOR_SETTINGS[indicator]).map(([key, number]) => [key, String(number)])));
-            setColor(INDICATOR_INFO[indicator].color);
-            setOpacity(1);
-            setLineWidth(1);
+            setSlotStyles(Object.fromEntries(colorSlots.map(slot => [slot.key, { color: slot.defaultColor, opacity: 1, lineWidth: 1 }])));
             setError(null);
           }}
         >

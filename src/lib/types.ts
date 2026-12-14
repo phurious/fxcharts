@@ -38,9 +38,18 @@ export type CustomScriptTableCell = { text: string; width: number; height: numbe
 export type CustomScriptTable = CustomScriptDrawingBase & { position: string; columns: number; rows: number; background: string; frameColor: string; frameWidth: number; borderColor: string; borderWidth: number; cells: (CustomScriptTableCell | null)[][]; merges: { startCol: number; startRow: number; endCol: number; endRow: number }[] };
 export type CustomScriptDrawingData = { labels: CustomScriptLabel[]; boxes: CustomScriptBox[]; lines: CustomScriptLine[]; barTimes: number[]; polylines?: CustomScriptPolyline[]; linefills?: CustomScriptLinefill[]; tables?: CustomScriptTable[] };
 export type CustomScriptResult = { title: string; overlay: boolean; plots: CustomScriptPlot[]; inputs: CustomScriptInput[]; bars: number; drawings?: CustomScriptDrawingData };
-export type ChartSlot = { id: string; symbol: string; interval: Interval; chartType: ChartType; chartStyleSettings?: ChartStyleSettings; indicators: Indicator[]; customIndicators?: CustomScriptInstance[]; customStrategies?: CustomScriptInstance[]; indicatorSettings?: IndicatorInputs; indicatorStyles?: IndicatorStyleMap; vhatkar?: VhatkarSettings; showVolume: boolean; showGrid: boolean; volumeOverlay?: boolean; timezone?: 'UTC' | 'Asia/Kolkata' };
+export type ChartSlot = { id: string; symbol: string; interval: Interval; chartType: ChartType; chartStyleSettings?: ChartStyleSettings; indicators: Indicator[]; customIndicators?: CustomScriptInstance[]; customStrategies?: CustomScriptInstance[]; indicatorSettings?: IndicatorInputs; indicatorStyles?: IndicatorStyleMap; vhatkar?: VhatkarSettings; showVolume: boolean; showGrid: boolean; volumeOverlay?: boolean; timezone?: 'UTC' | 'Asia/Kolkata'; paneHeights?: Record<string, number>; indicatorsFolded?: boolean };
 export type ChartLayout = { version: 1; arrangement: 'single' | 'two-columns' | 'four-grid'; activeChartId: string; syncTimeframe: boolean; syncCrosshair: boolean; charts: ChartSlot[] };
-export type SavedChartLayout = { id: string; name: string; config: ChartLayout; createdAt: number; updatedAt: number };
+export type LayoutWorkspaceSnapshot = {
+  drawings: Drawing[];
+  customScripts?: CustomScriptDocument[];
+  drawingDefaults?: DrawingStyle;
+  drawingSync?: 'symbol' | 'chart';
+  indicatorsHidden?: boolean;
+  drawingsHidden?: boolean;
+  theme?: 'light' | 'dark';
+};
+export type SavedChartLayout = { id: string; name: string; config: ChartLayout; snapshot?: LayoutWorkspaceSnapshot; createdAt: number; updatedAt: number };
 export type DrawingType = keyof typeof import('./drawing-catalog').DRAWING_CATALOG;
 export type Tool = DrawingType | 'cursor' | 'ruler' | 'zoom-select';
 export type CursorMode = 'cross' | 'dot' | 'arrow' | 'demonstration' | 'magic' | 'eraser';
@@ -65,6 +74,7 @@ export type Workspace = {
   multiChart?: ChartLayout; selectedLayoutId?: string | null;
   drawingMagnet?: boolean; drawingsLocked?: boolean; drawingsHidden?: boolean; stayInDrawingMode?: boolean;
   volumeOverlay?: boolean; timezone?: 'UTC' | 'Asia/Kolkata'; referenceStyle?: boolean;
+  paneHeights?: Record<string, number>; indicatorsFolded?: boolean;
   drawingDefaults?: DrawingStyle; drawingMagnetMode?: 'off' | 'weak' | 'strong';
   cursorMode?: CursorMode; snapToIndicators?: boolean; indicatorsHidden?: boolean; positionsHidden?: boolean; drawingSync?: 'symbol' | 'chart';
   indicatorsLocked?: boolean; removeLockedDrawings?: boolean; valuesOnLongPress?: boolean; favoriteDrawingTools?: DrawingType[];
