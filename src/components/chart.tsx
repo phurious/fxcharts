@@ -151,6 +151,7 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
   const syncing = useRef(false);
   const incomingTime = useRef<number | null | undefined>(undefined);
   const margin = useRef<number | null>(null);
+  const syncAutofitRef = useRef<(() => void) | null>(null);
   const referencePinPending = useRef(false);
   const historyInteractionUntil = useRef(0);
   const historyDemand = useRef(false);
@@ -221,6 +222,7 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
       const api = chart.current;
       if (!api || !container.current) return;
       updateCountdown();
+      syncAutofitRef.current?.();
       if (container.current.parentElement) container.current.parentElement.dataset.overlayFrame = String(++paintCount.current);
       const visible = api.timeScale().getVisibleLogicalRange();
       if (container.current.parentElement && visible) { container.current.parentElement.dataset.visibleFrom = String(visible.from); container.current.parentElement.dataset.visibleTo = String(visible.to); container.current.parentElement.dataset.plotWidth = String(api.timeScale().width()); }
@@ -717,7 +719,7 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
         const series = plot.style === 'histogram' || plot.style === 'columns' || lineTypeOverride === 'histogram' ? api.addSeries(HistogramSeries, { ...options, base: plot.histbase ?? 0 }, plotPane)
           : plot.style === 'bar' ? api.addSeries(BarSeries, { ...options, upColor: color, downColor: color }, plotPane)
           : plot.style === 'candle' ? api.addSeries(CandlestickSeries, { ...options, upColor: color, downColor: color, wickUpColor: color, wickDownColor: color, borderUpColor: color, borderDownColor: color }, plotPane)
-          : api.addSeries(LineSeries, { ...options, lineWidth: width, lineType: lineTypeOverride === 'step' ? LineType.WithSteps : LineType.Simple, lineStyle: plot.lineStyle?.includes('dashed') ? LineStyle.Dashed : plot.lineStyle?.includes('dotted') ? LineStyle.Dotted : LineStyle.Solid }, plotPane);
+          : api.addSeries(LineSeries, { ...options, crosshairMarkerVisible: false, pointMarkersVisible: false, lineWidth: width, lineType: lineTypeOverride === 'step' ? LineType.WithSteps : LineType.Simple, lineStyle: plot.lineStyle?.includes('dashed') ? LineStyle.Dashed : plot.lineStyle?.includes('dotted') ? LineStyle.Dotted : LineStyle.Solid }, plotPane);
         entries.current.push({ series: series as ISeriesApi<SeriesType>, kind: 'customScript/' + script.instanceId + '/' + plot.id });
       }
     }
@@ -762,6 +764,7 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
       return changed;
     };
     const subpaneHosts: Record<string, HTMLElement> = {};
+    const paneAutofitBtns: Record<number, HTMLButtonElement> = {};
     let emittedHosts: Record<string, HTMLElement> = {};
     const resolvePlotCell = (row: HTMLElement | null): HTMLElement | null => {
       if (!row || !row.children.length) return null;
@@ -773,6 +776,48 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
       if (widest.offsetWidth > 0) return widest;
       return cells.length >= 3 ? cells[1] : cells[0];
     };
+    const syncPaneAutofitStates = () => {
+      const livePanes = api.panes();
+      for (let p = 0; p < livePanes.length; p++) {
+        const btn = paneAutofitBtns[p];
+        if (!btn) continue;
+        let isAuto = true;
+        try {
+          isAuto = livePanes[p].priceScale('right').options().autoScale !== false;
+        } catch {
+          const s0 = livePanes[p].getSeries()[0];
+          if (s0) isAuto = s0.priceScale().options().autoScale !== false;
+        }
+        const manualAttr = isAuto ? 'false' : 'true';
+        if (btn.dataset.manualScale !== manualAttr) btn.dataset.manualScale = manualAttr;
+      }
+    };
+    syncAutofitRef.current = syncPaneAutofitStates;
+    const autofitPane = (paneIndex: number) => {
+      const livePanes = api.panes();
+      const targetPane = livePanes[paneIndex];
+      if (!targetPane) return;
+      if (paneIndex === 0) {
+        const data = latest.current.candles;
+        const vis = api.timeScale().getVisibleLogicalRange();
+        if (data.length && vis && (vis.to < 0 || vis.from > data.length - 1)) {
+          const span = Math.max(30, Math.round(vis.to - vis.from) || 120);
+          api.timeScale().setVisibleLogicalRange({ from: Math.max(-0.5, data.length - span), to: data.length + 6 });
+        }
+      }
+      const scales = new Set(targetPane.getSeries().map(s => s.priceScale()));
+      try { scales.add(targetPane.priceScale('right')); } catch { /* overlay-only pane */ }
+      for (const scale of scales) {
+        scale.setAutoScale(false);
+        scale.setAutoScale(true);
+      }
+      syncPaneAutofitStates();
+      redraw();
+      requestAnimationFrame(() => {
+        syncPaneAutofitStates();
+        redraw();
+      });
+    };
     const syncSubpaneHosts = (): boolean => {
       const livePanes = api.panes();
       const p0H = Math.round(livePanes[0]?.getHeight() ?? container.current?.clientHeight ?? 0);
@@ -781,6 +826,43 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
         paneRoot.style.setProperty('--pane0-height', `${p0H}px`);
       }
       let allReady = true;
+      for (let p = 0; p < livePanes.length; p++) {
+        const paneCell = resolvePlotCell(livePanes[p].getHTMLElement());
+        if (!paneCell) { allReady = false; continue; }
+        if (!paneCell.style.position) paneCell.style.position = 'relative';
+        let btn = paneAutofitBtns[p];
+        if (!btn) {
+          btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'lg-pane-autofit-btn';
+          btn.dataset.testid = 'pane-autofit-btn';
+          btn.dataset.paneIndex = String(p);
+          btn.dataset.manualScale = 'false';
+          const label = p === 0 ? 'Autofit main price pane' : `Autofit subpane ${p}`;
+          btn.title = `${label} vertical scale`;
+          btn.setAttribute('aria-label', label);
+          btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg><span>Autofit</span>';
+          const targetIdx = p;
+          const swallow = (e: Event) => { e.stopPropagation(); };
+          btn.addEventListener('pointerdown', swallow);
+          btn.addEventListener('mousedown', swallow);
+          btn.addEventListener('dblclick', swallow);
+          btn.addEventListener('click', e => {
+            e.preventDefault();
+            e.stopPropagation();
+            autofitPane(targetIdx);
+          });
+          paneAutofitBtns[p] = btn;
+        }
+        if (btn.parentElement !== paneCell) paneCell.appendChild(btn);
+      }
+      for (const idxStr of Object.keys(paneAutofitBtns)) {
+        const idx = Number(idxStr);
+        if (idx >= livePanes.length) {
+          paneAutofitBtns[idx]?.remove();
+          delete paneAutofitBtns[idx];
+        }
+      }
       for (let i = 0; i < paneKeys.length; i++) {
         if (i + 1 >= livePanes.length) { allReady = false; continue; }
         const key = paneKeys[i];
@@ -796,6 +878,7 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
         }
         if (host.parentElement !== paneCell) paneCell.appendChild(host);
       }
+      syncPaneAutofitStates();
       const nextKeys = Object.keys(subpaneHosts);
       const prevKeys = Object.keys(emittedHosts);
       if (nextKeys.length !== prevKeys.length || nextKeys.some(k => emittedHosts[k] !== subpaneHosts[k] || !subpaneHosts[k].isConnected)) {
@@ -815,7 +898,7 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
     };
     burstSyncSubpaneHosts(8);
     const isOverlayControlEvent = (event: Event) =>
-      event.target instanceof Element && Boolean(event.target.closest('.lg-pane-strip-host, .color-picker'));
+      event.target instanceof Element && Boolean(event.target.closest('.lg-pane-strip-host, .lg-pane-autofit-btn, .color-picker'));
     const onClick = (event: { point?: { x: number; y: number }; paneIndex?: number }) => {
       const p = latest.current;
       if (p.replaySelecting) {
@@ -1016,6 +1099,7 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
       if (event.button === 1) event.preventDefault();
     };
     const onWindowPointerUp = (event: PointerEvent) => {
+      syncPaneAutofitStates();
       if (snapshotLivePaneHeights(true)) redraw();
       if (event.button === 0) {
         if (pressTimer.current) { clearTimeout(pressTimer.current); pressTimer.current = null; }
@@ -1044,8 +1128,10 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
     applyStrategyMarkers();
     if (preservedView.current?.context === viewContext && preservedView.current.range) api.timeScale().setVisibleLogicalRange(preservedView.current.range);
     return () => {
+      syncAutofitRef.current = null;
       if (subpaneRaf) cancelAnimationFrame(subpaneRaf);
       for (const host of Object.values(subpaneHosts)) host.remove();
+      for (const btn of Object.values(paneAutofitBtns)) btn.remove();
       snapshotLivePaneHeights(false);
       observer.disconnect();
       if (pressTimer.current) clearTimeout(pressTimer.current);

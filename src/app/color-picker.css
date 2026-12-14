@@ -464,8 +464,86 @@
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.78), 0 0 4px rgba(13, 17, 26, 0.82);
 }
 .drawing-active .lg-pane-strip-host,
-.drawing-active .lg-pane-strip-host * {
+.drawing-active .lg-pane-strip-host *,
+.drawing-active .lg-pane-autofit-btn,
+.chart-pane:has(.drawing-active) .lg-pane-autofit-btn {
   pointer-events: none !important;
+}
+
+/* Per-pane Autofit vertical scale button mounted at bottom-right of each pane plot cell */
+.lg-pane-autofit-btn {
+  position: absolute;
+  bottom: 6px;
+  right: 8px;
+  z-index: 11;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 7px;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.86);
+  color: #4e5667;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  user-select: none;
+  opacity: 0.76;
+  box-shadow: 0 1px 4px rgba(19, 23, 34, 0.08);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  transition: opacity 0.14s ease, border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease, transform 0.1s ease;
+}
+:root[data-theme="dark"] .lg-pane-autofit-btn {
+  border-color: #363c4e;
+  background: rgba(19, 23, 34, 0.84);
+  color: #94a3b8;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.36);
+}
+.lg-pane-autofit-btn svg {
+  width: 12px;
+  height: 12px;
+  flex: 0 0 12px;
+  display: block;
+}
+.lg-pane-autofit-btn:hover,
+.lg-pane-autofit-btn:focus-visible {
+  opacity: 1;
+  border-color: #2962ff;
+  color: #131722;
+  background: #ffffff;
+}
+:root[data-theme="dark"] .lg-pane-autofit-btn:hover,
+:root[data-theme="dark"] .lg-pane-autofit-btn:focus-visible {
+  border-color: #60a5fa;
+  color: #f8fafc;
+  background: rgba(30, 41, 59, 0.95);
+}
+.lg-pane-autofit-btn[data-manual-scale="true"] {
+  opacity: 0.96;
+  border-color: #2962ff;
+  color: #2962ff;
+}
+:root[data-theme="dark"] .lg-pane-autofit-btn[data-manual-scale="true"] {
+  border-color: #60a5fa;
+  color: #60a5fa;
+}
+.lg-pane-autofit-btn:active {
+  transform: scale(0.95);
+}
+.compact-pane .lg-pane-autofit-btn {
+  height: 19px;
+  padding: 0 5px;
+  font-size: 10px;
+  bottom: 4px;
+  right: 6px;
 }
 .indicator-legends-stack.lg-folded > .technical-indicator-legends,
 .indicator-legends-stack.lg-folded > .customScript-indicator-legends,

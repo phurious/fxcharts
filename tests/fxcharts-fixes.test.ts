@@ -552,4 +552,15 @@ describe('Unbounded Pine indicator candles (>5000 bars), removable Volume, secon
     expect(refCss).not.toContain('.vhatkar-legend>button');
     expect(globalsCss).not.toContain('.volume-legend > button');
   });
+
+  it('disables crosshair intersection dots on all indicator series and mounts Autofit buttons on every pane', () => {
+    const chartTsx = fs.readFileSync(path.resolve(process.cwd(), 'src/components/chart.tsx'), 'utf8');
+    const pickerCss = fs.readFileSync(path.resolve(process.cwd(), 'src/app/color-picker.css'), 'utf8');
+
+    expect(chartTsx).toMatch(/api\.addSeries\(LineSeries,\s*\{\s*\.\.\.options,\s*crosshairMarkerVisible:\s*false,\s*pointMarkersVisible:\s*false/);
+    expect(chartTsx).toContain("btn.className = 'lg-pane-autofit-btn'");
+    expect(chartTsx).toContain('autofitPane(targetIdx)');
+    expect(chartTsx).toContain('.lg-pane-strip-host, .lg-pane-autofit-btn, .color-picker');
+    expect(pickerCss).toMatch(/\.lg-pane-autofit-btn\s*\{[^}]*position:\s*absolute/s);
+  });
 });
