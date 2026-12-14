@@ -5,7 +5,7 @@ import { DEFAULT_INDICATOR_SETTINGS, parseIndicatorSettings, resolveIndicatorSet
 import type { IndicatorInputs, TechnicalIndicator } from '@/lib/types';
 import { Modal } from './modal';
 
-const FIELD_LABELS: Record<string, string> = { period: 'Length', multiplier: 'Standard deviations', fast: 'Fast length', slow: 'Slow length', signal: 'Signal smoothing' };
+export const FIELD_LABELS: Record<string, string> = { period: 'Length', multiplier: 'Standard deviations', fast: 'Fast length', slow: 'Slow length', signal: 'Signal smoothing' };
 export function IndicatorSettingsDialog({ indicator, value, onSave, onClose, locked = false }: { indicator: TechnicalIndicator; value?: IndicatorInputs; onSave: (value: IndicatorInputs) => void; onClose: () => void; locked?: boolean }) {
   const initial = resolveIndicatorSettings(value)[indicator];
   const [fields, setFields] = useState<Record<string, string>>(() => Object.fromEntries(Object.entries(initial).map(([key, number]) => [key, String(number)])));

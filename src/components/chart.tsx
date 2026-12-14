@@ -8,6 +8,7 @@ import {
 } from 'lightweight-charts';
 import { bollinger, closes, ema, macd, rsi, sma } from '@/lib/indicators';
 import { resolveIndicatorSettings } from '@/lib/indicator-settings';
+import { DEFAULT_INDICATOR_COLOR, styleForPlot, withAlpha, type IndicatorStyleMap } from '@/lib/indicator-style';
 import type { IndicatorInputs } from '@/lib/types';
 import type { Anchor, Candle, ChartType, CursorMode, Drawing, DrawingStyle, DrawingType, Indicator, PaperAccount, PublicTrade, Tool } from '@/lib/types';
 import { DRAWING_SPECS, drawingVisible, newDrawing, parseDrawings, positionMetrics, snapPrice } from '@/lib/drawings';
@@ -47,6 +48,7 @@ type Props = {
   strategyResults?: StrategyChartResult[];
   emptyMessage?: string;
   customPlots?: { instanceId: string; result: import('@/lib/types').CustomScriptResult }[];
+  indicatorStyles?: IndicatorStyleMap;
   showVolume: boolean; showGrid: boolean; drawings: Drawing[]; tool: Tool;
   selected: string | null; onSelect: (id: string | null) => void;
   onDrawings: (drawings: Drawing[]) => void; onComplete: () => void;
@@ -422,7 +424,15 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
           default: {
             for (const script of latest.current.customPlots ?? []) {
               const plot = script.result.plots.find(plot => kind === 'customScript/' + script.instanceId + '/' + plot.id);
-              if (plot) series.setData(customScriptSeriesData(plot).map(point => ({ ...point, time: toChartTime(point.time) })));
+              if (plot) {
+                // Engine payloads bake the plot color into every point; a Style-tab
+                // override must replace it, so drop per-point colors for that plot.
+                const override = styleForPlot(props.indicatorStyles?.[script.instanceId], plot.id);
+                series.setData(customScriptSeriesData(plot).map(point => {
+                  const { color: plotColor, ...rest } = point;
+                  return { ...(override?.color ? rest : point), time: toChartTime(point.time) };
+                }));
+              }
             }
           }
         }
@@ -515,7 +525,8 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
   const palette = chartPalette(props.theme);
   const indicatorInputsKey = JSON.stringify(props.indicatorSettings ?? {});
   const chartSettingsKey = JSON.stringify(props.chartStyleSettings ?? {});
-  const customScriptKey = JSON.stringify((props.customPlots ?? []).map(script => [script.instanceId, script.result.overlay, script.result.plots.map(plot => [plot.id, plot.style, plot.color, plot.width, plot.display, plot.forceOverlay, plot.histbase, plot.trackprice, plot.lineStyle])]));
+  const indicatorStylesKey = JSON.stringify(props.indicatorStyles ?? {});
+  const customScriptKey = JSON.stringify([(props.indicatorStyles ?? {}), (props.customPlots ?? []).map(script => [script.instanceId, script.result.overlay, script.result.plots.map(plot => [plot.id, plot.style, plot.color, plot.width, plot.display, plot.forceOverlay, plot.histbase, plot.trackprice, plot.lineStyle])])]);
   useEffect(() => {
     if (!container.current) return;
     initialized.current = false;
@@ -572,23 +583,25 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
       entries.current.push({ series: volume as ISeriesApi<SeriesType>, kind: 'volume' });
     }
     for (const indicator of props.indicators) {
-      if (indicator === 'SMA') addLine('SMA', palette.sma);
-      if (indicator === 'EMA') addLine('EMA', palette.blue);
-      if (indicator === 'BB') { addLine('bb-middle', palette.bb, 0, true); addLine('bb-upper', palette.bb); addLine('bb-lower', palette.bb); }
+      const style = props.indicatorStyles?.[indicator];
+      if (indicator === 'SMA') addLine('SMA', style?.color ?? palette.sma);
+      if (indicator === 'EMA') addLine('EMA', style?.color ?? palette.blue);
+      if (indicator === 'BB') { addLine('bb-middle', style?.color ?? palette.bb, 0, true); addLine('bb-upper', style?.color ?? palette.bb); addLine('bb-lower', style?.color ?? palette.bb); }
       if (indicator === 'RSI') {
-        const series = addLine('RSI', palette.rsi, pane++);
+        const series = addLine('RSI', style?.color ?? palette.rsi, pane++);
         series.createPriceLine({ price: 70, color: palette.rsiBand, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false });
         series.createPriceLine({ price: 30, color: palette.rsiBand, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false });
       }
       if (indicator === 'MACD') {
-        const histogram = api.addSeries(HistogramSeries, { priceLineVisible: false, lastValueVisible: false }, pane);
+        const histogram = api.addSeries(HistogramSeries, { priceLineVisible: false, lastValueVisible: false, ...(style?.color ? { color: style.opacity != null ? withAlpha(style.color, style.opacity) : style.color } : {}) }, pane);
         entries.current.push({ series: histogram as ISeriesApi<SeriesType>, kind: 'macd-histogram' });
-        addLine('macd-line', palette.blue, pane); addLine('macd-signal', palette.macdSignal, pane++);
+        addLine('macd-line', style?.color ?? palette.blue, pane); addLine('macd-signal', style?.color ?? palette.macdSignal, pane++);
       }
     }
     customScriptAnchors.current.clear();
     customScriptFills.current.clear();
     for (const script of props.customPlots ?? []) {
+      const instanceStyle = props.indicatorStyles?.[script.instanceId];
       const targetPane = script.result.overlay ? 0 : pane++;
       const anchorOptions = { color: 'transparent', lineVisible: false, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false, visible: !props.indicatorsHidden };
       const anchor = api.addSeries(LineSeries, anchorOptions, targetPane);
@@ -598,16 +611,21 @@ export const TradingChart = memo(forwardRef<ChartHandle, Props>(function Trading
       for (const plot of script.result.plots) {
         if (!CUSTOM_SCRIPT_NATIVE_STYLES.has(plot.style) || !customScriptPlotVisible(plot)) continue;
         const plotPane = plot.forceOverlay ? 0 : targetPane;
-        const options = { color: plot.color, lastValueVisible: false, priceLineVisible: plot.trackprice === true, visible: !props.indicatorsHidden };
-        const series = plot.style === 'histogram' || plot.style === 'columns' ? api.addSeries(HistogramSeries, { ...options, base: plot.histbase ?? 0 }, plotPane)
-          : plot.style === 'bar' ? api.addSeries(BarSeries, { ...options, upColor: plot.color, downColor: plot.color }, plotPane)
-          : plot.style === 'candle' ? api.addSeries(CandlestickSeries, { ...options, upColor: plot.color, downColor: plot.color, wickUpColor: plot.color, wickDownColor: plot.color, borderUpColor: plot.color, borderDownColor: plot.color }, plotPane)
-          : api.addSeries(LineSeries, { ...options, lineWidth: plot.width as 1 | 2 | 3 | 4, lineType: plot.style.startsWith('step') ? LineType.WithSteps : LineType.Simple, lineStyle: plot.lineStyle?.includes('dashed') ? LineStyle.Dashed : plot.lineStyle?.includes('dotted') ? LineStyle.Dotted : LineStyle.Solid }, plotPane);
+        // Per-plot style override (Style tab): color/opacity/lineType/lineWidth;
+        // falls back to the plot's script-declared color.
+        const override = styleForPlot(instanceStyle, plot.id);
+        const baseColor = override?.color ?? plot.color ?? DEFAULT_INDICATOR_COLOR;
+        const color = override?.opacity != null ? withAlpha(baseColor, override.opacity) : baseColor;
+        const options = { color, lastValueVisible: false, priceLineVisible: plot.trackprice === true, visible: !props.indicatorsHidden };
+        const width = (override?.lineWidth ?? plot.width ?? 1) as 1 | 2 | 3 | 4;
+        const lineTypeOverride = override?.lineType ?? (plot.style.startsWith('step') ? 'step' : 'line');
+        const series = plot.style === 'histogram' || plot.style === 'columns' || lineTypeOverride === 'histogram' ? api.addSeries(HistogramSeries, { ...options, base: plot.histbase ?? 0 }, plotPane)
+          : plot.style === 'bar' ? api.addSeries(BarSeries, { ...options, upColor: color, downColor: color }, plotPane)
+          : plot.style === 'candle' ? api.addSeries(CandlestickSeries, { ...options, upColor: color, downColor: color, wickUpColor: color, wickDownColor: color, borderUpColor: color, borderDownColor: color }, plotPane)
+          : api.addSeries(LineSeries, { ...options, lineWidth: width, lineType: lineTypeOverride === 'step' ? LineType.WithSteps : LineType.Simple, lineStyle: plot.lineStyle?.includes('dashed') ? LineStyle.Dashed : plot.lineStyle?.includes('dotted') ? LineStyle.Dotted : LineStyle.Solid }, plotPane);
         entries.current.push({ series: series as ISeriesApi<SeriesType>, kind: 'customScript/' + script.instanceId + '/' + plot.id });
       }
     }
-    container.current.dataset.customScriptSeriesCount = String(entries.current.filter(entry => entry.kind.startsWith('customScript/')).length);
-    container.current.dataset.chartPaneCount = String(api.panes().length);
     for (const panel of api.panes().slice(1)) panel.setHeight(88);
     const onClick = (event: { point?: { x: number; y: number }; paneIndex?: number }) => {
       const p = latest.current;

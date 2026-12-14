@@ -18,6 +18,7 @@ import './workspace-panels.css';
 import './non-chart-pages.css';
 import './watchlists.css';
 import './chart-context.css';
+import './color-picker.css';
 import './backtesting.css';
 import './strategy-examples.css';
 import './agent-readiness.css';

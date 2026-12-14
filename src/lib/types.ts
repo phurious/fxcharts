@@ -1,3 +1,6 @@
+import type { IndicatorStyleMap } from './indicator-style';
+import type { PublishedReference } from './publications';
+
 export type FeedMode = 'demo' | 'live';
 export type User = { id: string; username: string; displayName: string };
 export type Interval = `${number}` | `${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12}M`;
@@ -20,7 +23,7 @@ export type ChartType = 'bars' | 'candles' | 'hollow-candles' | 'volume-candles'
 export type ChartStyleSettings = { boxMode: 'atr' | 'fixed' | 'percent'; boxSize: number; atrPeriod: number; reversalBoxes: number; breakLines: number; rowSize: number; tpoMinutes: number; sessionStartMinute: number; sessionDurationMinutes: number; valueArea: number };
 export type CustomScriptDocument = { id: string; name: string; source: string; updatedAt: number };
 export type CustomScriptInputValue = number | string | boolean;
-export type CustomScriptInstance = { id: string; scriptId: string; name: string; source: string; inputs: Record<string, CustomScriptInputValue>; hidden?: boolean; publication?: import('./publications').PublishedReference };
+export type CustomScriptInstance = { id: string; scriptId: string; name: string; source: string; inputs: Record<string, CustomScriptInputValue>; hidden?: boolean; style?: IndicatorStyleMap; color?: string; publication?: PublishedReference };
 export type CustomScriptInput = { id: string; name: string; type: string; defval: CustomScriptInputValue; minval?: number; maxval?: number; step?: number; options?: CustomScriptInputValue[]; group?: string; inline?: string; tooltip?: string; active?: boolean; confirm?: boolean };
 export type CustomScriptPlotPoint = { time: number; value?: number; color?: string; open?: number; high?: number; low?: number; close?: number; wickColor?: string; borderColor?: string; shape?: string; location?: string; text?: string; textColor?: string; size?: number; topValue?: number; bottomValue?: number; topColor?: string; bottomColor?: string };
 export type CustomScriptPlot = { id: string; title: string; style: 'line' | 'linebr' | 'stepline' | 'steplinebr' | 'stepline_diamond' | 'histogram' | 'columns' | 'area' | 'areabr' | 'circles' | 'cross' | 'bar' | 'candle' | 'hline' | 'shape' | 'char' | 'background' | 'barcolor' | 'fill'; color: string; width: number; forceOverlay?: boolean; display?: string; histbase?: number; trackprice?: boolean; join?: boolean; lineStyle?: string; plot1?: string; plot2?: string; fillgaps?: boolean; gradient?: boolean; data: CustomScriptPlotPoint[] };
@@ -35,7 +38,7 @@ export type CustomScriptTableCell = { text: string; width: number; height: numbe
 export type CustomScriptTable = CustomScriptDrawingBase & { position: string; columns: number; rows: number; background: string; frameColor: string; frameWidth: number; borderColor: string; borderWidth: number; cells: (CustomScriptTableCell | null)[][]; merges: { startCol: number; startRow: number; endCol: number; endRow: number }[] };
 export type CustomScriptDrawingData = { labels: CustomScriptLabel[]; boxes: CustomScriptBox[]; lines: CustomScriptLine[]; barTimes: number[]; polylines?: CustomScriptPolyline[]; linefills?: CustomScriptLinefill[]; tables?: CustomScriptTable[] };
 export type CustomScriptResult = { title: string; overlay: boolean; plots: CustomScriptPlot[]; inputs: CustomScriptInput[]; bars: number; drawings?: CustomScriptDrawingData };
-export type ChartSlot = { id: string; symbol: string; interval: Interval; chartType: ChartType; chartStyleSettings?: ChartStyleSettings; indicators: Indicator[]; customIndicators?: CustomScriptInstance[]; customStrategies?: CustomScriptInstance[]; indicatorSettings?: IndicatorInputs; vhatkar?: VhatkarSettings; showVolume: boolean; showGrid: boolean; volumeOverlay?: boolean; timezone?: 'UTC' | 'Asia/Kolkata' };
+export type ChartSlot = { id: string; symbol: string; interval: Interval; chartType: ChartType; chartStyleSettings?: ChartStyleSettings; indicators: Indicator[]; customIndicators?: CustomScriptInstance[]; customStrategies?: CustomScriptInstance[]; indicatorSettings?: IndicatorInputs; indicatorStyles?: IndicatorStyleMap; vhatkar?: VhatkarSettings; showVolume: boolean; showGrid: boolean; volumeOverlay?: boolean; timezone?: 'UTC' | 'Asia/Kolkata' };
 export type ChartLayout = { version: 1; arrangement: 'single' | 'two-columns' | 'four-grid'; activeChartId: string; syncTimeframe: boolean; syncCrosshair: boolean; charts: ChartSlot[] };
 export type SavedChartLayout = { id: string; name: string; config: ChartLayout; createdAt: number; updatedAt: number };
 export type DrawingType = keyof typeof import('./drawing-catalog').DRAWING_CATALOG;

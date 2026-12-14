@@ -1,0 +1,188 @@
+/* Color picker popover + indicator style rows, ported from Charts.Web
+   theme.css (.cp / .ind-style-* / .lg-chip-dot). Colors use theme variables
+   so the popover follows the light/dark theme. */
+.color-picker {
+  position: fixed;
+  z-index: 1100;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  width: 220px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.35);
+  color: var(--text);
+  font-size: 12px;
+  user-select: none;
+}
+.color-picker-sv {
+  position: relative;
+  width: 100%;
+  height: 140px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  cursor: crosshair;
+  overflow: hidden;
+}
+.color-picker-sv-cursor {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
+}
+.color-picker-hue-row { display: flex; align-items: center; gap: 8px; }
+.color-picker-hue {
+  position: relative;
+  flex: 1 1 auto;
+  height: 12px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+.color-picker-hue-cursor,
+.color-picker-opacity-cursor {
+  position: absolute;
+  top: -3px;
+  width: 4px;
+  height: 14px;
+  background: #fff;
+  border: 1px solid #000;
+  border-radius: 3px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.color-picker-opacity {
+  position: relative;
+  flex: 1 1 auto;
+  height: 10px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+.color-picker-preview {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--hover);
+}
+.color-picker-preview-fill {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+}
+.color-picker-rgb { flex: 1 1 auto; color: var(--muted); font-size: 11px; }
+.color-picker-hex { display: flex; align-items: center; gap: 6px; }
+.color-picker-hex label { color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; font-size: 10px; }
+.color-picker-hex input {
+  flex: 1 1 auto;
+  padding: 3px 6px;
+  background: var(--hover);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--text);
+  font-size: 12px;
+  text-transform: lowercase;
+}
+.color-picker-hex input:focus { outline: none; border-color: #2962ff; }
+.color-picker-actions { display: flex; gap: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+.color-picker-action {
+  flex: 1 1 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 8px;
+  background: var(--hover);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.color-picker-action:hover { border-color: #2962ff; color: var(--text); }
+.color-picker-action.active { color: #2962ff; border-color: #2962ff; }
+.color-picker-slots { display: flex; flex-direction: column; gap: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+.color-picker-row { display: flex; align-items: center; gap: 8px; }
+.color-picker-row-label { color: var(--muted); font-size: 11px; white-space: nowrap; }
+.color-picker-row select,
+.color-picker-row input[type="number"] {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 3px 6px;
+  background: var(--hover);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--text);
+}
+.color-picker-favorites { display: flex; flex-direction: column; gap: 4px; padding-top: 6px; border-top: 1px solid var(--line); }
+.color-picker-favorites-label { color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; font-size: 10px; }
+.color-picker-fav-list { display: flex; flex-wrap: wrap; gap: 4px; }
+.color-picker-fav-swatch {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  cursor: pointer;
+}
+.color-picker-fav-swatch:hover { border-color: #2962ff; }
+.color-picker-fav-swatch.active { border-color: #2962ff; box-shadow: 0 0 0 1px #2962ff; }
+
+/* Indicator style rows (settings dialog Style tab). */
+.indicator-style-section { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.indicator-style-head { color: var(--muted); font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; }
+.indicator-style-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; font-size: 13px; color: var(--text); }
+.indicator-style-title { font-weight: 500; }
+.indicator-style-swatch {
+  width: 32px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: transparent;
+  position: relative;
+  cursor: pointer;
+}
+.indicator-style-swatch:hover { border-color: #2962ff; }
+.indicator-style-swatch::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border-radius: 4px;
+  background: var(--swatch-color, transparent);
+  pointer-events: none;
+}
+
+/* Legend chip color dot (ported .lg-chip-dot). */
+.indicator-chip-dot {
+  width: 14px;
+  height: 14px;
+  min-width: 14px;
+  min-height: 14px;
+  padding: 0;
+  margin: 0;
+  border: none;
+  border-radius: 3px;
+  display: inline-block;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--muted);
+  cursor: pointer;
+  flex: 0 0 auto;
+  vertical-align: middle;
+  transition: box-shadow 0.12s ease;
+}
+.indicator-chip-dot:hover { box-shadow: inset 0 0 0 1.5px #2962ff; }
+.indicator-chip-dot:focus-visible { outline: 2px solid #2962ff; outline-offset: 1px; }
+.technical-indicator-legend,
+.customScript-indicator-legend { align-items: center; display: flex; gap: 5px; }
+.customScript-indicator-legend { font-size: 12px; }
